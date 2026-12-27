@@ -256,7 +256,8 @@ export function createIntentReader(restaurants: Restaurant[], dishes: Dish[]) {
 }
 
 const modelIntentSchema = z.object({
-  kind: z.enum(["browse", "order"]),
+  kind: z.enum(["browse", "order", "conversation"]),
+  reply: z.string().max(500).optional(),
   query: z.string().max(120).nullish(),
   cuisine: z.string().max(80).nullish(),
   quantity: z.number().int().min(1).max(99).default(1),
@@ -266,7 +267,7 @@ const modelIntentSchema = z.object({
 });
 
 export type ModelConfig = { url: string; model: string; apiKey?: string };
-export async function interpretWithModel(config: ModelConfig, text: string): Promise<SearchIntent | undefined> {
+export async function interpretWithModel(config: ModelConfig, text: string): Promise<SearchIntent | { kind: "conversation"; reply: string } | undefined> {
   try {
     const response = await fetch(config.url, {
       method: "POST",
@@ -281,7 +282,7 @@ export async function interpretWithModel(config: ModelConfig, text: string): Pro
         messages: [
           {
             role: "system",
-            content: "Extract a catalogue search from English or Hindi. Return JSON only. Use kind browse or order, optional query (a verbatim dish or restaurant phrase from the request), cuisine, quantity, min_spice_level, max_spice_level, and constraints with diet (veg, jain, eggetarian, nonveg), exclude_allergens (dairy, egg, gluten, peanut, shellfish, soy, tree_nut), max_total in INR, and max_eta_minutes. Omit unknown fields. No order confirmations, suggestions, fabricated names, or claims. If the request is unclear, return {\"kind\":\"browse\",\"constraints\":{}}.",
+            content: "Interpret the message in English or Hindi and return JSON only. For a catalogue search use kind browse or order, optional query (a verbatim dish or restaurant phrase), cuisine, quantity, min_spice_level, max_spice_level, and constraints with diet, exclude_allergens, max_total in INR and max_eta_minutes. For casual conversation unrelated to a search use kind conversation and a short friendly reply. Never claim to have changed a cart, placed an order or used a tool. Never invent catalogue details. Omit unknown fields. If unclear, return {\"kind\":\"browse\",\"constraints\":{}}.",
           },
           { role: "user", content: text },
         ],
@@ -292,9 +293,10 @@ export async function interpretWithModel(config: ModelConfig, text: string): Pro
       choices: z.array(z.object({ message: z.object({ content: z.string() }) })).min(1),
     }).parse(await response.json());
     const intent = modelIntentSchema.parse(JSON.parse(result.choices[0].message.content));
+    if (intent.kind === "conversation") return intent.reply ? { kind: "conversation", reply: intent.reply } : undefined;
     if (!intent.query && !intent.cuisine && !Object.keys(intent.constraints).length
       && intent.min_spice_level === undefined && intent.max_spice_level === undefined) return undefined;
-    return { ...intent, query: intent.query ?? undefined, cuisine: intent.cuisine ?? undefined };
+    return { ...intent, kind: intent.kind, query: intent.query ?? undefined, cuisine: intent.cuisine ?? undefined };
   } catch {
     return undefined;
   }

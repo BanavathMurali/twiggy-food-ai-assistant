@@ -41,6 +41,9 @@ export class GenieTurn {
       if (input.kind === "cancel") return await this.track(true, input.order_id);
 
       const phrasing = normalize(input.text);
+      if (/^(?:let s |lets |can we )?(?:go )?back to (?:my |the )?(?:order|cart)$/.test(phrasing)) {
+        return await this.preview();
+      }
       if (/^(?:(?:yes|yeah|okay|sure) )?(?:(?:you can|please) )?(?:select|choose|pick|i ll take|go with)\b/.test(phrasing)
           && this.context.choices?.length) {
         const matches = this.context.choices.filter((choice) => phrasing.includes(normalize(choice.name)));
@@ -54,7 +57,9 @@ export class GenieTurn {
 
       let intent = this.intents.read(input.text, Boolean(this.context.review));
       if (intent.kind === "clarify" && this.model) {
-        intent = await interpretWithModel(this.model, input.text) ?? intent;
+        const interpreted = await interpretWithModel(this.model, input.text);
+        if (interpreted?.kind === "conversation") return { text: interpreted.reply };
+        intent = interpreted ?? intent;
       }
       switch (intent.kind) {
         case "greeting":

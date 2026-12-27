@@ -9,7 +9,6 @@ import { initializeDatabase } from "./database.js";
 import { createWebAuth, initializeAuth, localAuthSecret } from "./genie/auth.js";
 import { createIntentReader } from "./genie/intent.js";
 import { createGenieRouter } from "./genie/router.js";
-import { genieGeminiModel } from "./genie/speech.js";
 import { GenieStore } from "./genie/store.js";
 
 const config = z.object({
@@ -75,7 +74,7 @@ try {
       url: config.GENIE_MODEL_URL, model: config.GENIE_MODEL, apiKey: config.GENIE_MODEL_API_KEY,
     } : config.GEMINI_API_KEY ? {
       url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-      model: genieGeminiModel,
+      model: config.GENIE_MODEL ?? "gemini-3.8-flash",
       apiKey: config.GEMINI_API_KEY,
     } : undefined,
   });

@@ -61,7 +61,7 @@ Set these server environment variables before starting Genie. Keep the values in
 | Variable | Enables |
 | --- | --- |
 | `OPENAI_API_KEY` | `gpt-transcribe` for microphone turns and `gpt-realtime-2.1-mini` for spoken replies. OpenAI API billing is separate from ChatGPT. |
-| `GEMINI_API_KEY` | Gemini 3.5 Flash-Lite for chat interpretation and microphone transcription. OpenAI takes precedence for transcription when configured. A custom `GENIE_MODEL_URL` and `GENIE_MODEL` take precedence for chat. |
+| `GEMINI_API_KEY` | Gemini 3.8 Flash for chat interpretation and Gemini 3.5 Flash-Lite for microphone transcription. OpenAI takes precedence for transcription when configured. Set `GENIE_MODEL` to override the chat model, and optionally set `GENIE_MODEL_URL` and `GENIE_MODEL_API_KEY` for a custom endpoint. |
 | `GENIE_BROWSER_PLAYBACK` | Render sets this to `true` to use browser speech for Gemini replies. Set it to `false` to enable EasyVoice if its key is configured. |
 | `GENIE_LIVE_VOICE` | Set to `true` to opt into Gemini Live 1 using the existing `GEMINI_API_KEY`. The default keeps the current voice clip flow. |
 | `EASYVOICE_API_KEY` | EasyVoice’s free `nova` voice for English replies. Hinglish playback uses browser speech when OpenAI is absent. |
@@ -72,7 +72,7 @@ With either transcription provider configured, tap the mic to record and tap aga
 
 ### Try real-time voice on a review build
 
-Set `GENIE_LIVE_VOICE=true` with an unbilled Gemini API project to try Gemini Live 1 within Google's free-tier quota. In **Talk to Genie**, choose **Start live voice**, allow microphone access, and ask a menu question. The model streams audio replies. Choose **End live voice** to disconnect. The preview session also ends after two minutes. Live voice uses authenticated MCP menu lookup. To order, use Discover and approve the existing checkout preview. Text chat continues to use Gemini 3.5 Flash-Lite for model-based interpretation.
+Set `GENIE_LIVE_VOICE=true` with an unbilled Gemini API project to try Gemini Live 1 within Google's free-tier quota. In **Talk to Genie**, choose **Start live voice**, allow microphone access, and ask a menu question. The model streams audio replies. Choose **End live voice** to disconnect. The preview session also ends after two minutes. Live voice uses authenticated MCP menu lookup. To order, use Discover and approve the existing checkout preview. Text chat uses Gemini 3.8 Flash by default for model-based interpretation.
 
 ```sh
 TWIGGY_BASE_URL=http://127.0.0.1:4103 node scripts/genie-live-smoke.mjs /path/to/menu-question.wav
