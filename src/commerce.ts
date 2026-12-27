@@ -1,9 +1,9 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Pool, PoolClient } from "pg";
-import { estimateEta, type CityReferences } from "./catalogue.js";
+import { distanceKm, estimateEta, type CityReferences } from "./catalogue.js";
 import type {
-  AddInput, Cart, Constraints, Dish, EvalProfile, LocationInput, Order, PlaceInput, Placement,
+  AddInput, Cart, City, Constraints, DeliveryPoint, Dish, EvalProfile, LocationInput, Order, PlaceInput, Placement,
   Preview, Restaurant, SearchInput, UpdateInput,
 } from "./contracts.js";
 import { transaction } from "./database.js";
@@ -15,6 +15,7 @@ import { combineConstraints, effectiveRules, matchesDiet, type Profile } from ".
 const tokenLifetimeMs = 24 * 60 * 60 * 1000;
 const previewLifetimeMs = 5 * 60 * 1000;
 const reconfirmationThreshold = 2_000;
+const maximumCityPinDistanceKm = 50;
 
 type CartState = { version: number; constraints: Constraints };
 type DishWithRestaurant = Dish & { restaurant: Restaurant };
@@ -37,7 +38,20 @@ export class Commerce {
     private readonly now: () => number = Date.now,
   ) {}
 
+  validDeliveryPoint(city: City, point?: DeliveryPoint | null) {
+    const reference = this.references.get(city);
+    return reference && point && distanceKm(reference, point) <= maximumCityPinDistanceKm ? point : null;
+  }
+
+  assertDeliveryPoint(city: City, point?: DeliveryPoint | null) {
+    if (point && !this.validDeliveryPoint(city, point)) {
+      throw new CommerceError("PIN_OUTSIDE_CITY",
+        `This pin is outside the demo delivery area for ${city}. Choose your delivery city or clear the pin for a city-based estimate.`);
+    }
+  }
+
   async createEvalToken(profile: EvalProfile) {
+    this.assertDeliveryPoint(profile.city, profile.delivery_point);
     const id = randomUUID();
     const token = randomBytes(32).toString("base64url");
     await transaction(this.pool, async (client) => {
@@ -79,8 +93,9 @@ export class Commerce {
   setDeliveryLocation(profile: Profile, input: LocationInput) {
     return transaction(this.pool, async (client) => {
       const cart = await this.lockCart(client, profile.id);
-      const current = await this.currentProfile(client, profile.id);
+      const current = await this.currentProfile(client, profile.id, false);
       const city = input.city ?? current.city;
+      this.assertDeliveryPoint(city, input.delivery_point);
       const changed = city !== current.city || !isDeepStrictEqual(input.delivery_point, current.delivery_point);
       if (changed) {
         await client.query("UPDATE user_profiles SET city = $2, delivery_point = $3 WHERE id = $1",
@@ -238,12 +253,13 @@ export class Commerce {
     return rows[0];
   }
 
-  private async currentProfile(client: Pool | PoolClient, userId: string) {
+  private async currentProfile(client: Pool | PoolClient, userId: string, normalizePin = true) {
     const { rows } = await client.query<Profile>(
       "SELECT id, city, diet, allergens, budget, delivery_point FROM user_profiles WHERE id = $1", [userId],
     );
     if (!rows[0]) throw new CommerceError("UNAUTHORIZED", "The ordering profile is unavailable.", 401);
-    return rows[0];
+    const profile = rows[0];
+    return normalizePin ? { ...profile, delivery_point: this.validDeliveryPoint(profile.city, profile.delivery_point) } : profile;
   }
 
   private async cartQuantities(client: PoolClient, userId: string) {

@@ -13,6 +13,7 @@ import {
   searchResultSchema, type EvalProfile,
 } from "../src/contracts.js";
 import { initializeDatabase } from "../src/database.js";
+import { GenieStore } from "../src/genie/store.js";
 
 test("Commerce over Streamable HTTP and the REST API", async (t) => {
   const connectionString = process.env.TWIGGY_TEST_DATABASE_URL ?? process.env.DATABASE_URL;
@@ -158,6 +159,34 @@ test("Commerce over Streamable HTTP and the REST API", async (t) => {
     assert.ok(dosas.every((dish) => /dosa/i.test(dish.name) && dish.price < 400 && dish.eta_minutes < 40));
     const repeated = locationResultSchema.parse(await tool(client, "set_delivery_location", location));
     assert.equal(repeated.cart_version, updated.cart_version);
+  });
+
+  await t.test("rejects far-away pins and expires chat without discarding cart or receipts", async () => {
+    const { client, token } = await user({ city: "Bengaluru", diet: "veg", allergens: [] });
+    const profile = await commerce.authenticate(`Bearer ${token}`);
+    const far = catalogue.restaurants.find((restaurant) => restaurant.city === "Delhi")!;
+    await toolError(client, "set_delivery_location", { delivery_point: { lat: far.lat, lng: far.lng } }, "PIN_OUTSIDE_CITY");
+    const store = new GenieStore(pool);
+    await store.saveProfile(profile.id, { city: "Bengaluru", diet: "veg", allergens: [], address: "", budget: null, delivery_point: null });
+    await tool(client, "add_to_cart", { dish_id: "D2421" });
+    const preview = previewSchema.parse(await tool(client, "preview_order"));
+    const turn = await store.beginTurn(profile.id);
+    const expiresAt = await store.finishTurn(profile.id, turn.turnId,
+      [{ id: randomUUID(), role: "user", text: "Hello", language: "english" }],
+      { review: { ...preview, stage: "preview" }, choices: [] }, true);
+    assert.ok(expiresAt && Date.parse(expiresAt) > Date.now());
+    await pool.query("UPDATE genie_threads SET chat_expires_at = now() - interval '1 second' WHERE user_id = $1", [profile.id]);
+    const expired = await store.readThread(profile.id);
+    assert.deepEqual(expired.messages, []);
+    assert.equal(expired.context.choices, undefined);
+    assert.equal(expired.context.review?.confirmation_id, preview.confirmation_id);
+    assert.equal(cartSchema.parse(await tool(client, "view_cart")).items[0]?.dish_id, "D2421");
+    await store.pruneExpiredChats();
+    const { rows: [saved] } = await pool.query("SELECT messages FROM genie_threads WHERE user_id = $1", [profile.id]);
+    assert.deepEqual(saved.messages, []);
+    const placed = placementSchema.parse(await tool(client, "place_order", { confirmation_id: preview.confirmation_id }));
+    assert.ok(placed.order_id);
+    assert.equal(await store.latestOrder(profile.id), placed.order_id);
   });
 
   await t.test("requires every requested dish at the same restaurant", async () => {

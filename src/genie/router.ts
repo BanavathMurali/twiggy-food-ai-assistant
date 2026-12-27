@@ -102,11 +102,14 @@ export function createGenieRouter(options: RouterOptions) {
       const [thread, latestOrderId] = await Promise.all([store.readThread(id), store.latestOrder(id)]);
       const mcp = await connectGenie(commerce, saved);
       try {
-        snapshot.profile = { city, diet, allergens, budget, address, delivery_point };
+        snapshot.profile = { city, diet, allergens, budget, address,
+          delivery_point: commerce.validDeliveryPoint(city, delivery_point) };
         snapshot.messages = thread.messages;
+        snapshot.chat_expires_at = thread.messages.length ? thread.chat_expires_at?.toISOString() : null;
         snapshot.cart = await mcp.call("view_cart", cartSchema);
         const review = thread.context.review;
-        if (review && review.cart.version === snapshot.cart.version && Date.parse(review.expires_at) > Date.now()) {
+        if (review && (!delivery_point || snapshot.profile.delivery_point) &&
+            review.cart.version === snapshot.cart.version && Date.parse(review.expires_at) > Date.now()) {
           snapshot.review = review;
         }
         const orderId = latestOrderId ?? thread.context.last_order_id;
@@ -166,7 +169,8 @@ export function createGenieRouter(options: RouterOptions) {
       const text = options.voiceKey ? await transcribe(key, req.body, type, extension)
         : await transcribeWithGemini(key, req.body, type);
       res.json({ text });
-    } catch {
+    } catch (error) {
+      if (error instanceof CommerceError) throw error;
       throw new CommerceError("VOICE_FAILED", "Could not transcribe this clip. Try again or type your request.", 502);
     }
   });
@@ -194,6 +198,7 @@ export function createGenieRouter(options: RouterOptions) {
   router.put("/profile", async (req, res) => {
     const { id } = await account(req);
     const input = webProfileSchema.parse(req.body);
+    commerce.assertDeliveryPoint(input.city, input.delivery_point);
     const { city, diet, allergens, budget, address, delivery_point } = await store.saveProfile(id, {
       ...input, budget: input.budget ?? null, delivery_point: input.delivery_point ?? null,
     });
@@ -237,9 +242,9 @@ export function createGenieRouter(options: RouterOptions) {
       const turn = new GenieTurn(mcp, saved, options.intents, language, thread.context, emit, options.model);
       const reply = await turn.run(input);
       if (!conversational) {
-        await store.finishTurn(id, thread.turnId, thread.messages, thread.context);
+        const chat_expires_at = await store.finishTurn(id, thread.turnId, thread.messages, thread.context, false);
         completed = true;
-        emit({ type: "complete", messages: thread.messages });
+        emit({ type: "complete", messages: thread.messages, chat_expires_at });
         return;
       }
       const assistant: Message = {
@@ -251,9 +256,9 @@ export function createGenieRouter(options: RouterOptions) {
         emit({ type: "delta", text: chunk });
         await delay(7);
       }
-      await store.finishTurn(id, thread.turnId, messages, thread.context);
+      const chat_expires_at = await store.finishTurn(id, thread.turnId, messages, thread.context, true);
       completed = true;
-      emit({ type: "complete", messages });
+      emit({ type: "complete", messages, chat_expires_at });
     } catch (error) {
       console.error("Genie turn failed", error instanceof Error ? error.message : "Unknown error");
       emit({ type: "error", message: "Genie could not finish the request. Check your cart and try again." });

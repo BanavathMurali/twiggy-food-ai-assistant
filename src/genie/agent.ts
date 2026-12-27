@@ -40,11 +40,26 @@ export class GenieTurn {
       if (input.kind === "approve") return await this.approve(input.approval);
       if (input.kind === "cancel") return await this.track(true, input.order_id);
 
+      const phrasing = normalize(input.text);
+      if (/^(?:(?:yes|yeah|okay|sure) )?(?:(?:you can|please) )?(?:select|choose|pick|i ll take|go with)\b/.test(phrasing)
+          && this.context.choices?.length) {
+        const matches = this.context.choices.filter((choice) => phrasing.includes(normalize(choice.name)));
+        if (matches.length === 1) {
+          const [choice] = matches;
+          return await this.add(choice.id, choice.quantity, this.context.choice_constraints);
+        }
+        return { text: this.line("Which of the dishes I just showed would you like? You can also tap it to select it.",
+          "अभी दिखाए हुए options में से कौन-सी dish चाहिए? उसे tap भी कर सकते हैं।") };
+      }
+
       let intent = this.intents.read(input.text, Boolean(this.context.review));
       if (intent.kind === "clarify" && this.model) {
         intent = await interpretWithModel(this.model, input.text) ?? intent;
       }
       switch (intent.kind) {
+        case "greeting":
+          return { text: this.line("Hi! I can help find a restaurant or pick up where you left off with your cart.",
+            "नमस्ते! मैं restaurant ढूँढने या आपके cart से आगे बढ़ने में मदद कर सकता हूँ।") };
         case "approve":
           return await this.approve(input.approval);
         case "decline":
