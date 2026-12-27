@@ -42,7 +42,7 @@ For the interactive Inspector, select **Streamable HTTP** and set the URL to the
 
 ## Use the Genie website
 
-Open [Genie](http://127.0.0.1:4100), create a local account, and save your city, diet, allergens, and optional address and budget. Discover searches the supplied catalogue via MCP and offers cuisine, diet, price, spice, and ETA filters. The order summary stays available in Discover and Ask Genie. Sign in with the same account to recover the conversation, cart, and latest receipt.
+Open [Genie](http://127.0.0.1:4100), create a local account, and save your city, diet, allergens, and optional address and budget. Discover recommends dishes from the selected city’s supplied catalogue and offers filters such as Ready within 30 min and Within your budget. Use **Ask Genie** beside search to take your draft into chat, or **View cart** to open checkout from either screen. The drawer switches to tracking when checkout completes. Sign in with the same account to recover the conversation, cart, and latest receipt.
 
 For a demo, set Bengaluru, Vegetarian, a ₹300 budget, and the peanut exclusion. Ask for `Chole Bhature (Special) from Dosa Junction 97, under ₹300, no peanuts, within 30 minutes.` The catalogue price is ₹286, with a 22-minute city-based estimate. Ask to make it two to see the budget check, then preview the one-item cart and approve it. Tracking runs on the accelerated simulator clock.
 

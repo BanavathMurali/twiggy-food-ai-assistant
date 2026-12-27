@@ -67,6 +67,7 @@ await withVoice(approval, state, async (page) => {
   const studio = await speak(page);
   await studio.getByText("Latest simulated order").waitFor();
   await studio.getByRole("button", { name: "Close voice conversation" }).click();
+  await page.getByRole("button", { name: "Orders", exact: true }).click();
   await page.locator(".timeline .current").filter({ hasText: "Delivered" }).waitFor({ timeout: 90_000 });
   const snapshot = await (await page.request.get(origin + "/api/genie/state")).json();
   assert.equal(snapshot.order.status, "DELIVERED");

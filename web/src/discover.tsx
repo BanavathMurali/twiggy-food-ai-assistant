@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, AudioLines, Clock3, Flame, Leaf, MapPin, Plus, Search, SlidersHorizontal, Star, Utensils, X } from "lucide-react";
+import { ArrowRight, AudioLines, Clock3, Flame, Leaf, MapPin, MessageCircle, Plus, Search, SlidersHorizontal, Star, Utensils, X } from "lucide-react";
 import type { Constraints, SearchResult } from "../../src/contracts";
 import type { CatalogueInput, WebProfile } from "../../src/genie/contracts";
 import { searchCatalogue } from "./api";
@@ -29,9 +29,9 @@ const cravings = [
 const cuisines = ["Biryani", "Chinese", "Desserts", "Healthy", "North Indian", "Seafood", "South Indian", "Street Food"];
 const filters = [
   { id: "all", label: "All dishes", input: {} },
-  { id: "fast", label: "Within 30 min", input: { max_eta_minutes: 30 } },
+  { id: "fast", label: "Ready within 30 min", input: { max_eta_minutes: 30 } },
   { id: "spicy", label: "Spicy", input: { min_spice_level: 4 } },
-  { id: "budget", label: "Below ₹200", input: { max_price: 199 } },
+  { id: "budget", label: "Within your budget", input: {} },
   { id: "jain", label: "Jain-friendly", input: { diet: "jain" } },
 ] as const satisfies readonly { id: string; label: string; input: CatalogueInput }[];
 type Filter = (typeof filters)[number]["id"];
@@ -53,7 +53,9 @@ function catalogueItems(result: SearchResult, filter: Filter, featured: boolean)
   return [...cover, ...dishes.filter(({ id }) => !featuredIds.has(id))];
 }
 
-function DishCard({ item, busy, onAdd }: { item: Item; busy: boolean; onAdd: () => void }) {
+function DishCard({ item, busy, etaBasis, onAdd }: {
+  item: Item; busy: boolean; etaBasis: SearchResult["eta_basis"]; onAdd: () => void;
+}) {
   const photo = photos[photoKey(item)]?.[1];
   return <article className="catalogue-card" data-dish-id={item.id}>
     <div className={`catalogue-card-media ${photo ? "" : "catalogue-card-category"}`}>
@@ -71,6 +73,7 @@ function DishCard({ item, busy, onAdd }: { item: Item; busy: boolean; onAdd: () 
         <span>{item.restaurant.name}</span>
         <span className="catalogue-rating"><Star size={13} /> {item.rating.toFixed(1)}</span>
       </div>
+      <p className="card-estimate">{etaBasis === "delivery_point" ? "From your delivery pin" : "City-based estimate"}</p>
       <div className="catalogue-tags">
         {item.jain_friendly && <span><Leaf size={12} /> Jain</span>}
         {item.spice_level >= 4 && <span className="spicy"><Flame size={12} /> Spicy</span>}
@@ -99,7 +102,7 @@ export function Discover({
   busy: boolean;
   onAdd: (id: string, restrictions: Constraints) => void;
   onVoice: () => void;
-  onAsk: () => void;
+  onAsk: (query: string) => void;
 }) {
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
@@ -111,6 +114,7 @@ export function Discover({
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const profileKey = JSON.stringify([profile.city, profile.diet, profile.allergens, profile.budget, profile.delivery_point]);
   const filterInput: CatalogueInput = filters.find(({ id }) => id === filter)!.input;
+  const shownFilters = filters.filter(({ id }) => id !== "budget" || profile.budget != null);
 
   useEffect(() => {
     const request = new AbortController();
@@ -142,27 +146,24 @@ export function Discover({
       <div className="catalogue-hero-content">
         <div className="hero-city"><MapPin size={15} /> {profile.city}</div>
         <h1>What are you craving?</h1>
-        <form className="catalogue-search" role="search" onSubmit={submit}>
+        <div className="hero-search-row">
+          <form className="catalogue-search" role="search" onSubmit={submit}>
           <Search size={18} />
           <input aria-label="Search dishes or restaurants" placeholder="Search dishes or restaurants"
             value={draft} maxLength={150} onChange={(event) => setDraft(event.target.value)} />
           {draft && <button className="icon-button" aria-label="Clear search" type="button"
             onClick={() => { setDraft(""); setQuery(""); }}><X size={15} /></button>}
           <button type="submit" className="button catalogue-search-button" aria-label="Search catalogue"><ArrowRight size={19} /></button>
-        </form>
-        <div className="catalogue-hero-actions">
-          <button type="button" className="button discover-voice" onClick={onVoice} disabled={busy}>
-            <AudioLines size={18} /> Talk to Genie
-          </button>
-          <button type="button" className="button discover-ask" onClick={onAsk}>
-            Ask in chat <ArrowRight size={15} />
-          </button>
+          </form>
+          <button type="button" className="button discover-ask" onClick={() => onAsk(draft.trim())}><MessageCircle size={17} /> Ask Genie</button>
         </div>
+        <button type="button" className="button discover-voice" onClick={onVoice} disabled={busy}>
+          <AudioLines size={16} /> Talk to Genie
+        </button>
       </div>
     </section>
 
-    <section className="craving-section" aria-labelledby="craving-title">
-      <h2 id="craving-title">Find your favourites</h2>
+    <section className="craving-section" aria-label="Browse popular dishes">
       <div className="craving-grid">
         {cravings.map(({ label, query: category, photo }) => <button key={label} type="button"
           className="craving-button" aria-pressed={query.toLowerCase() === category}
@@ -191,14 +192,14 @@ export function Discover({
         </label>
       </div>
       <div className="catalogue-filters" aria-label="Dish filters">
-        {filters.map(({ id, label }) => <button type="button" key={id} aria-pressed={id === filter}
+        {shownFilters.map(({ id, label }) => <button type="button" key={id} aria-pressed={id === filter}
           onClick={() => setFilter(id)}>{label}</button>)}
       </div>
       {error ? <p className="catalogue-placeholder" role="alert">{error}</p>
         : !result ? <p className="catalogue-placeholder" role="status">Finding eligible dishes…</p>
           : !dishes.length ? <p className="catalogue-placeholder">No eligible dishes match these filters.</p>
             : <div className="catalogue-grid">
-              {dishes.slice(0, limit).map((item) => <DishCard key={item.id} item={item} busy={busy}
+              {dishes.slice(0, limit).map((item) => <DishCard key={item.id} item={item} busy={busy} etaBasis={result.eta_basis}
                 onAdd={() => onAdd(item.id, { diet: filterInput.diet, max_eta_minutes: filterInput.max_eta_minutes })} />)}
             </div>}
       {dishes.length > 0 && <div className="catalogue-footnote">
