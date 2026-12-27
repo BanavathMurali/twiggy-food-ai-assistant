@@ -1,0 +1,144 @@
+import { useEffect, useRef } from "react";
+import { Activity, ArrowRight, AudioLines, Check, Download, Keyboard, Mic, ShieldCheck, ShoppingBag, Square, Volume2, VolumeX, X } from "lucide-react";
+import type { Cart, Order } from "../../src/contracts";
+import type { Language, Message, Review, ToolTrace, WebProfile } from "../../src/genie/contracts";
+import { rupees } from "./cart-pane";
+import { diets } from "./entry";
+import type { useVoice } from "./voice";
+
+export function VoiceStudio({
+  open, profile, cart, order, review, voice, language, transcript, reply, traces, busy,
+  muteReplies, onMute, onLanguage, onListen, onClose, onKeyboard, onApprove,
+}: {
+  open: boolean;
+  profile: WebProfile;
+  cart: Cart | null;
+  order: Order | null;
+  review: Review | null;
+  voice: ReturnType<typeof useVoice>;
+  language: Language;
+  transcript: string;
+  reply?: Message;
+  traces: ToolTrace[];
+  busy: boolean;
+  muteReplies: boolean;
+  onMute: () => void;
+  onLanguage: (language: Language) => void;
+  onListen: () => void;
+  onClose: () => void;
+  onKeyboard: () => void;
+  onApprove: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (open && !dialog.current?.open) dialog.current?.showModal();
+    else if (!open && dialog.current?.open) dialog.current.close();
+  }, [open]);
+
+  const listening = voice.listening === "conversation";
+  const state = listening ? "listening" : busy ? "working" : voice.speaking ? "speaking" : "ready";
+  const stateLabel = {
+    listening: voice.cloudActivity === "opening" ? "Opening the microphone"
+      : voice.cloudActivity === "recording" ? "Tap the microphone again to send"
+        : voice.cloudActivity === "transcribing" ? "Transcribing your request" : "Listening to you",
+    working: "Genie is checking your request",
+    speaking: "Genie is speaking",
+    ready: "Ready when you are",
+  }[state];
+  const pack = voice.packs[language];
+  const total = cart?.total ?? 0;
+  const budget = cart?.budget ?? profile.budget;
+  const running = traces.find((trace) => trace.status === "running");
+
+  return <dialog className="voice-studio" aria-labelledby="voice-studio-title" ref={dialog} onClose={onClose}>
+    {open && <>
+      <header className="studio-header">
+        <span className="studio-mark"><AudioLines size={22} /></span>
+        <div><h2 id="voice-studio-title">Talk to Genie</h2><p>Voice ordering · {profile.city}</p></div>
+        <button className="icon-button studio-close" aria-label="Close voice conversation" onClick={onClose}><X size={21} /></button>
+      </header>
+      <div className="studio-grid">
+        <section className="studio-stage" data-state={state} aria-label="Voice conversation">
+          <div className="studio-language">
+            <label>Speech language
+              <select aria-label="Conversation language" value={language} disabled={listening || busy}
+                onChange={(event) => onLanguage(event.target.value as Language)}>
+                <option value="hinglish">Hinglish</option>
+                <option value="english">English</option>
+              </select>
+            </label>
+            {pack === "available" && <span className="studio-local"><Check size={13} /> On-device input</span>}
+          </div>
+          <div className="studio-center">
+            <button type="button" className="studio-microphone"
+              aria-label={listening ? "Stop microphone" : voice.speaking ? "Stop spoken reply" : "Start speaking"}
+              disabled={busy} onClick={voice.speaking ? voice.stopSpeaking : onListen}>
+              {listening || voice.speaking ? <Square size={23} /> : <Mic size={29} />}
+            </button>
+            <div className="studio-wave" aria-hidden="true">{[9, 15, 23, 29, 19, 13, 8].map((height) =>
+              <span key={height} style={{ height }} />)}</div>
+            <p className="studio-state" role="status">{stateLabel}</p>
+            {running ? <p className="studio-tool"><Activity size={14} /> <code>{running.name}</code></p>
+              : state === "ready" && <p className="studio-hint">Tap the mic to begin a turn.</p>}
+          </div>
+          <div className="studio-transcript" aria-live="polite">
+            {voice.interim || transcript
+              ? <div><strong>You said</strong><p>{voice.interim || transcript}</p></div> : null}
+            {reply && <div><strong>Genie</strong><p>{reply.text}</p></div>}
+            {!transcript && !reply && <p>Try a dish, a budget, or an allergy you want Genie to check.</p>}
+          </div>
+          {voice.error && <p className="studio-error" role="alert">{voice.error}</p>}
+          <div className="studio-actions">
+            <button type="button" aria-pressed={muteReplies} onClick={onMute}>
+              {muteReplies ? <VolumeX size={16} /> : <Volume2 size={16} />}
+              {muteReplies ? "Replies muted" : "Mute replies"}
+            </button>
+            <button type="button" disabled={!reply || listening || busy}
+              onClick={() => { if (reply) voice.speak(reply.text, reply.language, reply.id); }}><Volume2 size={16} /> Replay</button>
+            <button type="button" onClick={onKeyboard}><Keyboard size={16} /> Use text</button>
+          </div>
+          {pack === "downloadable" || pack === "downloading" ? <button type="button" className="studio-pack"
+            disabled={listening || pack === "downloading"} onClick={() => void voice.installPack(language)}>
+            <Download size={15} /> {pack === "downloading" ? "Downloading speech pack…" : "Enable on-device speech"}
+          </button> : null}
+          <p className="studio-privacy">{voice.cloud
+            ? "OpenAI processes your recording. Replies use an AI-generated voice. Genie saves your transcript in chat."
+            : voice.geminiTranscription
+              ? `Gemini transcribes your recording. ${voice.easyVoice && language === "english" ? "EasyVoice generates spoken replies." : "Your browser reads replies aloud."}`
+            : voice.easyVoice && language === "english"
+              ? "Your browser transcribes the microphone. EasyVoice generates spoken replies. Genie saves the transcript in chat."
+              : "Voice input uses your browser’s speech recognition. Genie saves the transcript in chat."}</p>
+        </section>
+        <aside className="studio-cart" aria-label="Voice order summary">
+          <div className="studio-cart-title"><ShoppingBag size={19} /><h3>Order summary</h3></div>
+          <p className="studio-diet">{diets[profile.diet]}{profile.allergens.length > 0 && ` · Avoid ${profile.allergens.map((tag) => tag.replace("_", " ")).join(", ")}`}</p>
+          {cart?.items.length ? <ul>
+            {cart.items.map((item) => <li key={item.dish_id}>
+              <span>{item.quantity} × {item.name}</span><strong>{rupees(item.line_total)}</strong>
+            </li>)}
+          </ul> : <p className="studio-empty">Your cart is empty.</p>}
+          <div className="studio-total"><span>Total</span><strong>{rupees(total)}</strong></div>
+          {budget !== null && <div className="studio-budget">
+            <progress aria-label="Budget used" value={Math.min(total, budget)} max={Math.max(budget, 1)} />
+            <span>{rupees(Math.abs(budget - total))} {total > budget ? "over budget" : "left in budget"}</span>
+          </div>}
+          {cart?.eta && <p className="studio-eta">
+            {cart.eta.minutes} min estimated from {cart.eta.basis === "delivery_point" ? "your delivery pin" : "the city reference"}
+          </p>}
+          {review && <div className="studio-review">
+            <p>{review.stage === "reconfirm" ? "Confirm the amount a second time." : "Confirm the current order preview."}</p>
+            <button className="button primary" disabled={busy || listening} onClick={onApprove}>
+              {review.stage === "reconfirm" ? "Confirm again" : "Place order"} · {rupees(review.cart.total)} <ArrowRight size={15} />
+            </button>
+          </div>}
+          {order && <div className="studio-receipt" role="status">
+            <span className="studio-receipt-label">Latest simulated order</span>
+            <strong>Order {order.order_id.slice(0, 8).toUpperCase()}</strong>
+            <span className="studio-receipt-status">{order.status.toLowerCase().replaceAll("_", " ")}</span>
+          </div>}
+          <p className="studio-catalogue-note"><ShieldCheck size={15} /> Genie checks declared allergen tags before checkout.</p>
+        </aside>
+      </div>
+    </>}
+  </dialog>;
+}
