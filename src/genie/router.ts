@@ -4,9 +4,10 @@ import { fromNodeHeaders } from "better-auth/node";
 import express, { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import type { Commerce } from "../commerce.js";
-import { cartSchema, orderInputSchema, orderSchema, searchResultSchema, type Order } from "../contracts.js";
+import { cartSchema, orderInputSchema, orderSchema, searchResultSchema, searchSchema, type Order } from "../contracts.js";
 import { CommerceError } from "../errors.js";
 import { GenieTurn } from "./agent.js";
+import { createLiveVoiceToken } from "./live-voice.js";
 import type { WebAuth } from "./auth.js";
 import { connectGenie, type GenieClient } from "./client.js";
 import {
@@ -27,6 +28,7 @@ type RouterOptions = {
   voiceKey?: string;
   geminiVoiceKey?: string;
   easyVoiceKey?: string;
+  liveVoiceKey?: string;
 };
 
 function writeEvent(res: Response, event: GenieEvent) {
@@ -91,6 +93,7 @@ export function createGenieRouter(options: RouterOptions) {
     const snapshot: GenieSnapshot = {
       cloud_voice: Boolean(options.voiceKey),
       gemini_transcription: !options.voiceKey && Boolean(options.geminiVoiceKey),
+      live_voice: Boolean(options.liveVoiceKey),
       easy_voice: Boolean(options.easyVoiceKey),
       user: { name, email }, profile: null, cart: null, order: null, review: null, messages: [],
     };
@@ -113,6 +116,41 @@ export function createGenieRouter(options: RouterOptions) {
       }
     }
     res.json(snapshot);
+  });
+
+  router.post("/voice/live-session", async (req, res) => {
+    const { id } = await account(req);
+    await profile(id);
+    if (!options.liveVoiceKey) throw new CommerceError("VOICE_UNAVAILABLE", "Live voice is disabled.", 503);
+    const key = requireVoice(options.liveVoiceKey);
+    try {
+      res.json(await createLiveVoiceToken(key));
+    } catch {
+      throw new CommerceError("VOICE_FAILED", "Could not start Gemini Live. Try voice clips or chat.", 502);
+    }
+  });
+
+  router.post("/voice/live-search", async (req, res) => {
+    const { id } = await account(req);
+    const saved = await profile(id);
+    if (!options.liveVoiceKey) throw new CommerceError("VOICE_UNAVAILABLE", "Live voice is disabled.", 503);
+    const query = searchSchema.pick({
+      query: true, dish_queries: true, max_total: true, max_eta_minutes: true, sort_by: true,
+    }).strict().parse(req.body);
+    const mcp = await connectGenie(commerce, saved);
+    try {
+      const result = await mcp.call("search_restaurants", searchResultSchema, { ...query, limit: 3 });
+      res.json({
+        city: saved.city, eta_basis: result.eta_basis,
+        restaurants: result.restaurants.map((restaurant) => ({
+          name: restaurant.name, distance_km: restaurant.distance_km, rating: restaurant.rating,
+          dishes: restaurant.matching_dishes.slice(0, Math.max(3, query.dish_queries?.length ?? 0))
+            .map(({ name, price, eta_minutes }) => ({ name, price, eta_minutes })),
+        })),
+      });
+    } finally {
+      await mcp.close();
+    }
   });
 
   router.post("/voice/transcribe", express.raw({ type: [...recordingTypes.keys()], limit: "2mb", inflate: false }), async (req, res) => {

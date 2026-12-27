@@ -425,7 +425,7 @@ export function Workbench({
       {editing && <ProfileForm initial={profile} onClose={() => setEditing(false)}
         onSaved={async () => { setSession(await loadGenie()); setEditing(false); }} />}
     </dialog>
-    <VoiceStudio open={studioOpen} profile={profile} cart={session.cart} order={session.order} review={session.review}
+    <VoiceStudio open={studioOpen} liveEnabled={Boolean(session.live_voice)} profile={profile} cart={session.cart} order={session.order} review={session.review}
       voice={voice} language={voiceLanguage} transcript={voiceTranscript} draft={voiceDraft} cartError={cartError}
       onDraftChange={setVoiceDraft} onSendDraft={sendVoiceDraft} reply={voiceReply} traces={trace} busy={busy}
       muteReplies={muteReplies} onMute={() => {
