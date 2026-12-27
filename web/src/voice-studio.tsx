@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Activity, ArrowRight, AudioLines, Check, Download, Keyboard, Mic, ShieldCheck, ShoppingBag, Square, Volume2, VolumeX, X } from "lucide-react";
 import type { Cart, Order } from "../../src/contracts";
 import type { Language, Message, Review, ToolTrace, WebProfile } from "../../src/genie/contracts";
@@ -30,7 +30,7 @@ export function VoiceStudio({
   muteReplies: boolean;
   onMute: () => void;
   onLanguage: (language: Language) => void;
-  onListen: () => void;
+  onListen: (pauseMs: number, interrupt: boolean) => void;
   onClose: () => void;
   onKeyboard: () => void;
   onApprove: () => void;
@@ -43,6 +43,19 @@ export function VoiceStudio({
     if (open && !dialog.current?.open) dialog.current?.showModal();
     else if (!open && dialog.current?.open) dialog.current.close();
   }, [open]);
+
+  const [handsFree, setHandsFree] = useState(false);
+  const [interrupt, setInterrupt] = useState(false);
+  const [pauseMs, setPauseMs] = useState(700);
+  useEffect(() => {
+    if (!open || liveActive) setHandsFree(false);
+  }, [open, liveActive]);
+  useEffect(() => {
+    if (!open || liveActive || !handsFree || busy || draft || voice.listening || voice.error
+      || (voice.speaking && !interrupt)) return;
+    const timer = window.setTimeout(() => onListen(pauseMs, voice.speaking && interrupt), 150);
+    return () => window.clearTimeout(timer);
+  }, [open, liveActive, handsFree, busy, draft, voice.listening, voice.error, voice.speaking, interrupt, pauseMs, onListen]);
 
   const listening = voice.listening === "conversation";
   const state = listening ? "listening" : busy ? "working" : voice.speaking ? "speaking" : "ready";
@@ -95,9 +108,19 @@ export function VoiceStudio({
           </div>
           <div className="studio-center">
             <button type="button" className="studio-microphone"
-              aria-label={listening ? "Stop microphone" : voice.speaking ? "Stop spoken reply" : "Start speaking"}
-              disabled={busy} onClick={voice.speaking ? voice.stopSpeaking : onListen}>
-              {listening || voice.speaking ? <Square size={23} /> : <Mic size={29} />}
+              aria-label={handsFree || listening ? "Stop listening" : voice.speaking ? "Stop spoken reply" : "Start speaking"}
+              disabled={busy} onClick={() => {
+                if (handsFree || listening) {
+                  setHandsFree(false);
+                  voice.cancelListening();
+                } else if (voice.speaking) {
+                  voice.stopSpeaking();
+                } else {
+                  setHandsFree(voice.browserRecognition);
+                  onListen(pauseMs, false);
+                }
+              }}>
+              {handsFree || listening || voice.speaking ? <Square size={23} /> : <Mic size={29} />}
             </button>
             <div className="studio-wave" aria-hidden="true">{[9, 15, 23, 29, 19, 13, 8].map((height) =>
               <span key={height} style={{ height }} />)}</div>
@@ -121,6 +144,17 @@ export function VoiceStudio({
             <button type="submit" disabled={busy || !draft.trim()}>Send transcript <ArrowRight size={15} /></button>
           </form>}
           {voice.error && <p className="studio-error" role="alert">{voice.error}</p>}
+          {voice.browserRecognition && <details>
+            <summary>Voice settings</summary>
+            <label>Pause before sending <select value={pauseMs} disabled={listening}
+              onChange={(event) => setPauseMs(Number(event.target.value))}>
+              <option value={700}>0.7 seconds</option>
+              <option value={1300}>1.3 seconds</option>
+              <option value={2000}>2 seconds</option>
+            </select></label>
+            <label><input type="checkbox" checked={interrupt} disabled={listening}
+              onChange={(event) => setInterrupt(event.target.checked)} /> Stop replies when I speak</label>
+          </details>}
           <div className="studio-actions">
             <button type="button" aria-pressed={muteReplies} onClick={onMute}>
               {muteReplies ? <VolumeX size={16} /> : <Volume2 size={16} />}

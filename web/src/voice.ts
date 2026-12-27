@@ -11,6 +11,7 @@ type Recognition = {
   maxAlternatives: number;
   onresult: ((event: RecognitionEvent) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
+  onspeechstart: (() => void) | null;
   onend: (() => void) | null;
   start(): void;
   stop(): void;
@@ -275,7 +276,7 @@ export function useVoice(cloud = false, easyVoice = false, geminiTranscription =
     }
   }
 
-  function listen(mode: VoiceMode, language: Language, finish: (transcript: string) => void) {
+  function listen(mode: VoiceMode, language: Language, finish: (transcript: string) => void, pauseMs = 0, interrupt = false) {
     setError("");
     const preferBrowser = mode === "conversation" && Boolean(Recognizer);
     if ((cloud || geminiTranscription) && !preferBrowser) {
@@ -290,17 +291,26 @@ export function useVoice(cloud = false, easyVoice = false, geminiTranscription =
       active.current.stop();
       return;
     }
-    stopSpeaking();
+    if (!interrupt) stopSpeaking();
     const recognition = new Recognizer();
     recognition.lang = locale(language);
     if (packs[language] === "available" && "processLocally" in recognition) recognition.processLocally = true;
-    recognition.continuous = false;
+    recognition.continuous = pauseMs > 0;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
     active.current = recognition;
     setListening(mode);
     setInterim("");
+    let transcript = "";
     let submitted = false;
+    recognition.onspeechstart = () => {
+      if (active.current === recognition && interrupt) stopSpeaking();
+    };
+    const submit = () => {
+      if (submitted || !transcript.trim()) return;
+      submitted = true;
+      finish(transcript.trim());
+    };
     let failed = false;
     let useRecording = false;
     recognition.onresult = (event) => {
@@ -312,13 +322,13 @@ export function useVoice(cloud = false, easyVoice = false, geminiTranscription =
         if (result.isFinal) finalText += result[0].transcript;
         else partial += result[0].transcript;
       }
-      setInterim(partial);
-      if (!submitted && finalText.trim()) {
-        submitted = true;
-        clearTimeout(timeout.current);
-        recognition.stop();
-        finish(finalText.trim());
-      }
+      transcript += finalText;
+      setInterim(transcript + partial);
+      if (submitted || !transcript.trim()) return;
+      clearTimeout(timeout.current);
+      timeout.current = setTimeout(() => {
+        if (active.current === recognition) recognition.stop();
+      }, pauseMs);
     };
     recognition.onerror = (event) => {
       failed = true;
@@ -339,6 +349,7 @@ export function useVoice(cloud = false, easyVoice = false, geminiTranscription =
         void recordTurn(mode, finish);
         return;
       }
+      if (!failed) submit();
       if (!submitted && !failed) setError(messages["no-speech"]);
     };
     try {
@@ -355,5 +366,5 @@ export function useVoice(cloud = false, easyVoice = false, geminiTranscription =
     }
   }
 
-  return { cloud, easyVoice, geminiTranscription, cloudActivity, listening, speaking, interim, error, listen, speak, stopSpeaking, cancelListening, packs, checkPack, installPack };
+  return { browserRecognition: Boolean(Recognizer), cloud, easyVoice, geminiTranscription, cloudActivity, listening, speaking, interim, error, listen, speak, stopSpeaking, cancelListening, packs, checkPack, installPack };
 }

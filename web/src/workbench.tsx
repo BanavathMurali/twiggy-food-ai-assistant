@@ -242,7 +242,7 @@ export function Workbench({
     setStudioOpen(false);
   }
 
-  function listenInStudio() {
+  function listenInStudio(pauseMs: number, interrupt: boolean) {
     if (!voice.listening) setVoiceDraft(null);
     voice.listen("conversation", voiceLanguage, (text) => {
       if (!studioActive.current || activeTurn.current) return;
@@ -253,7 +253,7 @@ export function Workbench({
       setVoiceTranscript(text);
       setVoiceReply(undefined);
       message(text, voiceLanguage, true);
-    });
+    }, pauseMs, interrupt);
   }
 
   function sendVoiceDraft() {
