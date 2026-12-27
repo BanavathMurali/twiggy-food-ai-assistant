@@ -51,6 +51,7 @@ export const chatInputSchema = z.discriminatedUnion("kind", [
     ...languageField,
   }),
   z.strictObject({ kind: z.literal("preview"), ...languageField }),
+  z.strictObject({ kind: z.literal("approve"), approval: approvalSchema, ...languageField }),
   z.strictObject({ kind: z.literal("cancel"), order_id: z.uuid(), ...languageField }),
 ]);
 
@@ -95,6 +96,7 @@ export type GenieEvent =
   | { type: "cart"; cart: Cart }
   | { type: "order"; order: Order }
   | { type: "review"; review: Review | null }
+  | { type: "action_error"; message: string }
   | { type: "delta"; text: string }
   | { type: "complete"; messages: Message[] }
   | { type: "error"; message: string };

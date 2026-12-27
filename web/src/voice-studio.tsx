@@ -7,7 +7,7 @@ import { diets } from "./entry";
 import type { useVoice } from "./voice";
 
 export function VoiceStudio({
-  open, profile, cart, order, review, voice, language, transcript, reply, traces, busy,
+  open, profile, cart, order, review, voice, language, transcript, draft, cartError, onDraftChange, onSendDraft, reply, traces, busy,
   muteReplies, onMute, onLanguage, onListen, onClose, onKeyboard, onApprove,
 }: {
   open: boolean;
@@ -18,6 +18,10 @@ export function VoiceStudio({
   voice: ReturnType<typeof useVoice>;
   language: Language;
   transcript: string;
+  draft: string | null;
+  cartError: string;
+  onDraftChange: (text: string) => void;
+  onSendDraft: () => void;
   reply?: Message;
   traces: ToolTrace[];
   busy: boolean;
@@ -39,7 +43,7 @@ export function VoiceStudio({
   const state = listening ? "listening" : busy ? "working" : voice.speaking ? "speaking" : "ready";
   const stateLabel = {
     listening: voice.cloudActivity === "opening" ? "Opening the microphone"
-      : voice.cloudActivity === "recording" ? "Tap the microphone again to send"
+      : voice.cloudActivity === "recording" ? "Tap the microphone again to transcribe"
         : voice.cloudActivity === "transcribing" ? "Transcribing your request" : "Listening to you",
     working: "Genie is checking your request",
     speaking: "Genie is speaking",
@@ -87,6 +91,15 @@ export function VoiceStudio({
             {reply && <div><strong>Genie</strong><p>{reply.text}</p></div>}
             {!transcript && !reply && <p>Try a dish, a budget, or an allergy you want Genie to check.</p>}
           </div>
+          {draft !== null && !listening && <form className="studio-draft" onSubmit={(event) => {
+            event.preventDefault();
+            onSendDraft();
+          }}>
+            <label htmlFor="studio-draft-text">Review what Genie heard</label>
+            <textarea id="studio-draft-text" value={draft} maxLength={1000}
+              onChange={(event) => onDraftChange(event.target.value)} />
+            <button type="submit" disabled={busy || !draft.trim()}>Send transcript <ArrowRight size={15} /></button>
+          </form>}
           {voice.error && <p className="studio-error" role="alert">{voice.error}</p>}
           <div className="studio-actions">
             <button type="button" aria-pressed={muteReplies} onClick={onMute}>
@@ -112,6 +125,7 @@ export function VoiceStudio({
         <aside className="studio-cart" aria-label="Voice order summary">
           <div className="studio-cart-title"><ShoppingBag size={19} /><h3>Order summary</h3></div>
           <p className="studio-diet">{diets[profile.diet]}{profile.allergens.length > 0 && ` · Avoid ${profile.allergens.map((tag) => tag.replace("_", " ")).join(", ")}`}</p>
+          {cartError && <p className="form-error" role="alert">{cartError}</p>}
           {cart?.items.length ? <ul>
             {cart.items.map((item) => <li key={item.dish_id}>
               <span>{item.quantity} × {item.name}</span><strong>{rupees(item.line_total)}</strong>

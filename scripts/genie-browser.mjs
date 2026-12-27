@@ -83,6 +83,8 @@ try {
   await cart.getByText("22 min estimated", { exact: true }).waitFor();
   await cart.getByRole("button", { name: /Decrease Chole Bhature.*quantity/ }).click();
   await cart.getByText("Your cart is empty", { exact: true }).waitFor();
+  const checkoutState = await (await page.request.get(new URL("/api/genie/state", appURL).href)).json();
+  assert.deepEqual(checkoutState.messages, [], "Add and quantity buttons must leave chat empty.");
   console.log("Discover searched the MCP catalogue, added a real dish and updated the live cart.");
   await page.getByRole("button", { name: "Ask Genie", exact: true }).click();
 
@@ -95,9 +97,14 @@ try {
   console.log("Dictation filled an editable draft without sending it.");
 
   const studio = page.getByRole("dialog", { name: "Talk to Genie" });
-  async function speak(text) {
-    await page.evaluate((request) => { window.genieSpeechTest.next = request; }, text);
+  async function speak(text, recognized = text) {
+    await page.evaluate((request) => { window.genieSpeechTest.next = request; }, recognized);
     await studio.getByRole("button", { name: "Start speaking" }).click();
+    const transcript = studio.getByRole("textbox", { name: "Review what Genie heard" });
+    await transcript.waitFor();
+    assert.equal(await transcript.inputValue(), recognized);
+    if (recognized !== text) await transcript.fill(text);
+    await studio.getByRole("button", { name: "Send transcript" }).click();
     await studio.getByText(text, { exact: true }).waitFor();
   }
   await page.getByRole("button", { name: "Voice chat", exact: true }).click();
@@ -178,7 +185,8 @@ try {
   await speak("Just list restaurants near me");
   await studio.getByText(/Closest open restaurants to your saved delivery pin/).waitFor();
   await studio.getByText(/1\. Dosa Junction 97 · 0.00 km/).waitFor();
-  await speak("Order a dosa for me under four hundred, ETA less than forty minutes");
+  await speak("Order a dosa for me under four hundred, ETA less than forty minutes",
+    "Order a dosa for me under four hundred, ETA less than fourteen minutes");
   await studio.getByRole("button", { name: /Place order/ }).waitFor();
   await studio.getByText(/Shall I place this simulated order\?/).waitFor();
   const dosaState = await (await page.request.get(new URL("/api/genie/state", appURL).href)).json();
@@ -198,9 +206,9 @@ try {
     data: { city: "Pune", diet: "veg", allergens: [], budget: 2500, address: "" },
   });
   assert.equal(profileResponse.status(), 200);
-  async function turn(text, approval) {
+  async function turn(text, approval, checkout = false) {
     const response = await page.request.post(new URL("/api/genie/chat", appURL).href, {
-      data: { kind: "message", language: "english", text, approval },
+      data: checkout ? { kind: "approve", approval } : { kind: "message", language: "english", text, approval },
     });
     assert.equal(response.status(), 200);
     return (await response.text()).trim().split("\n").map((line) => JSON.parse(line));
@@ -211,13 +219,16 @@ try {
   const withoutReview = await turn("Yes, place this order");
   assert.equal(withoutReview.some((event) => event.type === "order"), false);
   const approval = { confirmation_id: preview.confirmation_id, stage: "preview" };
-  const firstApproval = await turn("Yes, place this order", approval);
+  const firstApproval = await turn(undefined, approval, true);
   assert.equal(firstApproval.some((event) => event.type === "order"), false);
   assert.ok(firstApproval.some((event) => event.review?.stage === "reconfirm"));
-  const repeatedFirst = await turn("Yes, place this order", approval);
+  const repeatedFirst = await turn(undefined, approval, true);
   assert.equal(repeatedFirst.some((event) => event.type === "order"), false);
-  const secondApproval = await turn("Yes, place this order", { ...approval, stage: "reconfirm" });
+  assert.ok(repeatedFirst.some((event) => event.type === "action_error"));
+  const secondApproval = await turn(undefined, { ...approval, stage: "reconfirm" }, true);
   assert.equal(secondApproval.find((event) => event.type === "order")?.order?.cart.total, 2280);
+  const messages = (events) => events.find((event) => event.type === "complete").messages;
+  assert.deepEqual(messages(secondApproval), messages(withoutReview), "Checkout approvals must leave chat history unchanged.");
   console.log("Genie rejected approval without a visible preview and required two distinct approvals at ₹2,280.");
 } finally {
   await browser.close();

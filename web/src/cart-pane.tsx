@@ -12,12 +12,13 @@ const states = [
 ] as const;
 
 export function CartPane({
-  cart, order, review, disabled, onQuantity, onPreview, onApprove, onCancel,
+  cart, order, review, disabled, error, onQuantity, onPreview, onApprove, onCancel,
 }: {
   cart: Cart | null;
   order: Order | null;
   review: Review | null;
   disabled: boolean;
+  error: string;
   onQuantity: (id: string, quantity: number) => void;
   onPreview: () => void;
   onApprove: () => void;
@@ -31,6 +32,7 @@ export function CartPane({
         <h2>Your cart</h2>
         <span className="cart-count">{count} {count === 1 ? "item" : "items"}</span>
       </div>
+      {error && <p className="form-error" role="alert">{error}</p>}
       {cart?.items.length ? <div className="cart-filled">
         <p className="restaurant-caption">{cart.restaurant_name}</p>
         <ul className="cart-items">

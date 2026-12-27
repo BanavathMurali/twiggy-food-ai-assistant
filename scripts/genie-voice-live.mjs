@@ -26,7 +26,7 @@ async function speak(page) {
   await page.getByRole("button", { name: "Talk to Genie", exact: true }).click();
   await studio.getByLabel("Conversation language").selectOption("english");
   await studio.getByRole("button", { name: "Start speaking" }).click();
-  await studio.getByText("Tap the microphone again to send").waitFor();
+  await studio.getByText("Tap the microphone again to transcribe").waitFor();
   await page.waitForTimeout(4500);
   const [response] = await Promise.all([
     page.waitForResponse((res) => res.url().endsWith("/voice/transcribe")),
@@ -35,6 +35,10 @@ async function speak(page) {
   const data = await response.json();
   assert.equal(response.status(), 200, JSON.stringify(data));
   console.log("Gemini transcript:", data.text);
+  const transcript = studio.getByRole("textbox", { name: "Review what Genie heard" });
+  await transcript.waitFor();
+  assert.equal(await transcript.inputValue(), data.text);
+  await studio.getByRole("button", { name: "Send transcript" }).click();
   return studio;
 }
 

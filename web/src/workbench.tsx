@@ -69,11 +69,13 @@ export function Workbench({
   const [section, setSection] = useState<"discover" | "ask">("discover");
   const [studioOpen, setStudioOpen] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState("");
+  const [voiceDraft, setVoiceDraft] = useState<string | null>(null);
   const [voiceReply, setVoiceReply] = useState<Message>();
   const [muteReplies, setMuteReplies] = useState(false);
   const [notice, setNotice] = useState("");
   const [voiceLanguage, setVoiceLanguage] = useState<Language>("hinglish");
   const [error, setError] = useState("");
+  const [cartError, setCartError] = useState("");
   const activeTurn = useRef<AbortController | null>(null);
   const chatEnd = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -116,7 +118,9 @@ export function Workbench({
     setTrace([]);
     setPartial("");
     setError("");
-    if (input.kind === "message" || input.kind === "select") {
+    setCartError("");
+    const conversational = input.kind === "message" || input.kind === "select";
+    if (conversational) {
       setTab("chat");
       setSection("ask");
     }
@@ -127,6 +131,7 @@ export function Workbench({
       setSession((prev) => ({ ...prev, messages: [...prev.messages, user] }));
     }
     let spoken: Message | undefined;
+    let actionFailed = false;
     try {
       await streamTurn(input, (event) => {
         switch (event.type) {
@@ -146,10 +151,14 @@ export function Workbench({
           case "review":
             setSession((prev) => ({ ...prev, review: event.review }));
             break;
+          case "action_error":
+            actionFailed = true;
+            setCartError(event.message);
+            break;
           case "complete":
             setSession((prev) => ({ ...prev, messages: event.messages }));
             setPartial("");
-            spoken = event.messages.at(-1);
+            if (conversational) spoken = event.messages.at(-1);
             break;
         }
       }, controller.signal);
@@ -157,10 +166,11 @@ export function Workbench({
         setVoiceReply(spoken);
         if (studioActive.current && !studioMuted.current) voice.speak(spoken.text, spoken.language, spoken.id);
       }
-      if (input.kind === "catalogue_add" && spoken) setNotice(spoken.text);
+      if (input.kind === "catalogue_add" && !actionFailed) setNotice("Added to your cart.");
     } catch (error) {
       if (!controller.signal.aborted) {
-        setError(error instanceof Error ? error.message : "The request could not be completed.");
+        const showError = conversational ? setError : setCartError;
+        showError(error instanceof Error ? error.message : "The request could not be completed.");
         try { setSession(await loadGenie()); } catch { /* Keep the most recent data on screen. */ }
       }
     } finally {
@@ -209,6 +219,7 @@ export function Workbench({
   function openStudio() {
     studioActive.current = true;
     voice.cancelListening();
+    setVoiceDraft(null);
     setStudioOpen(true);
   }
 
@@ -220,11 +231,27 @@ export function Workbench({
   }
 
   function listenInStudio() {
+    if (!voice.listening) setVoiceDraft(null);
     voice.listen("conversation", voiceLanguage, (text) => {
-      setVoiceTranscript(text);
-      setVoiceReply(undefined);
-      message(text, voiceLanguage, true);
+      setVoiceDraft(text);
     });
+  }
+
+  function sendVoiceDraft() {
+    const text = voiceDraft?.trim();
+    if (!text || busy || activeTurn.current) return;
+    setVoiceDraft(null);
+    setVoiceTranscript(text);
+    setVoiceReply(undefined);
+    message(text, voiceLanguage, true);
+  }
+
+  function approveCheckout() {
+    const review = session.review;
+    if (!review) return;
+    setVoiceDraft(null);
+    void send({ kind: "approve", language: activeToolLanguage,
+      approval: { confirmation_id: review.confirmation_id, stage: review.stage } });
   }
 
   function editProfile() {
@@ -283,6 +310,7 @@ export function Workbench({
             <button className="icon-button" aria-label="Dismiss catalogue update" onClick={() => setNotice("")}><X size={17} /></button>
           </div>}
           {error && <div className="catalogue-notice catalogue-error" role="alert"><p>{error}</p></div>}
+          {cartError && <div className="catalogue-notice catalogue-error mobile-action-error" role="alert"><p>{cartError}</p></div>}
           <Discover profile={profile} busy={busy} onAsk={() => showSection("ask")} onVoice={openStudio}
             onAdd={(dish_id, constraints) => void send({ kind: "catalogue_add", dish_id, constraints, language: "english" })} />
         </div> : <main className="chat-shell">
@@ -359,10 +387,10 @@ export function Workbench({
             </form>
           </div>
         </main>}
-        <CartPane cart={session.cart} order={session.order} review={session.review} disabled={busy}
+        <CartPane cart={session.cart} order={session.order} review={session.review} disabled={busy} error={cartError}
           onQuantity={(dish_id, quantity) => void send({ kind: "quantity", dish_id, quantity, language: activeToolLanguage })}
           onPreview={() => void send({ kind: "preview", language: activeToolLanguage })}
-          onApprove={() => message("Yes, place this order", activeToolLanguage)}
+          onApprove={approveCheckout}
           onCancel={(order_id) => void send({ kind: "cancel", order_id, language: activeToolLanguage })} />
       </div>
       {tab === "chat" && cartCount > 0 && <button className="mobile-cart-dock" type="button" onClick={() => setTab("cart")}>
@@ -375,7 +403,8 @@ export function Workbench({
         onSaved={async () => { setSession(await loadGenie()); setEditing(false); }} />}
     </dialog>
     <VoiceStudio open={studioOpen} profile={profile} cart={session.cart} order={session.order} review={session.review}
-      voice={voice} language={voiceLanguage} transcript={voiceTranscript} reply={voiceReply} traces={trace} busy={busy}
+      voice={voice} language={voiceLanguage} transcript={voiceTranscript} draft={voiceDraft} cartError={cartError}
+      onDraftChange={setVoiceDraft} onSendDraft={sendVoiceDraft} reply={voiceReply} traces={trace} busy={busy}
       muteReplies={muteReplies} onMute={() => {
         studioMuted.current = !studioMuted.current;
         if (studioMuted.current) voice.stopSpeaking();
@@ -383,10 +412,6 @@ export function Workbench({
       }}
       onLanguage={setVoiceLanguage} onListen={listenInStudio} onClose={closeStudio}
       onKeyboard={() => { closeStudio(); showSection("ask"); requestAnimationFrame(() => composer.current?.focus()); }}
-      onApprove={() => {
-        setVoiceTranscript("Yes, place this order");
-        setVoiceReply(undefined);
-        message("Yes, place this order", voiceLanguage, true);
-      }} />
+      onApprove={approveCheckout} />
   </div>;
 }

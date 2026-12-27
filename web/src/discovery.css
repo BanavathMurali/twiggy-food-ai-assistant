@@ -21,6 +21,7 @@
   border: 1px solid #d3e1d0; font-size: 13px; line-height: 1.5;
 }
 .catalogue-notice.catalogue-error { background: #f8e9e0; color: #7f3b29; border-color: #ecd8ce; }
+.catalogue-notice.mobile-action-error { display: none; }
 .catalogue-hero {
   position: relative; isolation: isolate; display: flex; align-items: center;
   min-height: clamp(286px, 34dvh, 335px); border-radius: 24px; overflow: hidden;
@@ -222,6 +223,16 @@
 }
 .studio-transcript strong { font-size: 11px; color: #f1bf9d; }
 .studio-transcript p { font-size: 12px; margin-top: 2px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.studio-draft { display: grid; gap: 6px; margin-top: 9px; }
+.studio-draft label { font-size: 12px; font-weight: 700; }
+.studio-draft textarea {
+  width: 100%; min-height: 64px; resize: vertical; padding: 8px; border-radius: 8px;
+  border: 1px solid #9aa999; color: #243629; background: #fffdf8; font-size: 13px;
+}
+.studio-draft button {
+  display: flex; align-items: center; justify-self: start; gap: 6px;
+  padding: 7px 9px; border: 0; border-radius: 7px; background: var(--orange); color: #302216; font-weight: 750;
+}
 .studio-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
 .studio-actions button, .studio-pack {
   display: flex; align-items: center; gap: 5px; border: 1px solid #d1e2ce49; border-radius: 7px;
@@ -268,6 +279,7 @@
   .catalogue-hero-content { width: 68%; }
 }
 @media (max-width: 700px) {
+  .catalogue-notice.mobile-action-error { display: flex; }
   .main-views { display: none; }
   .tab-cart .discover-shell { display: none; }
   .catalogue-hero { min-height: 260px; border-radius: 18px; }

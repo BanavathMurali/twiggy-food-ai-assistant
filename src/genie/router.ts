@@ -40,6 +40,7 @@ function userMessage(input: ChatInput, context: ThreadContext) {
     case "catalogue_add": return `Add dish ${input.dish_id}`;
     case "quantity": return input.quantity ? `Set quantity to ${input.quantity}` : "Remove item";
     case "preview": return "Preview my cart";
+    case "approve": return "Approve current order preview";
     case "cancel": return "Cancel my order";
   }
 }
@@ -177,6 +178,7 @@ export function createGenieRouter(options: RouterOptions) {
     const input = chatInputSchema.parse(req.body);
     await profile(id);
     const thread = await store.beginTurn(id);
+    const conversational = input.kind === "message" || input.kind === "select";
     const text = userMessage(input, thread.context);
     const language = inferLanguage(text, input.language);
     const user: Message = { id: randomUUID(), role: "user", text, language };
@@ -196,6 +198,12 @@ export function createGenieRouter(options: RouterOptions) {
       });
       const turn = new GenieTurn(mcp, saved, options.intents, language, thread.context, emit, options.model);
       const reply = await turn.run(input);
+      if (!conversational) {
+        await store.finishTurn(id, thread.turnId, thread.messages, thread.context);
+        completed = true;
+        emit({ type: "complete", messages: thread.messages });
+        return;
+      }
       const assistant: Message = {
         id: randomUUID(), role: "assistant", language, ...reply, trace: [...traces.values()],
       };
