@@ -75,6 +75,8 @@ export const constraintsSchema = z.strictObject({
 });
 
 export const searchSchema = constraintsSchema.extend({
+  dish_queries: z.array(z.string().trim().min(1).max(120)).min(2).max(8).optional()
+    .describe("Find restaurants with an eligible dish matching each of these names on the same menu."),
   query: z.string().trim().min(1).max(150).optional().describe("Restaurant or dish name"),
   query_kind: z.enum(["dish", "restaurant"]).optional()
     .describe("Restrict a name search to the dish or restaurant. Dish matches take priority when omitted."),

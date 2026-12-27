@@ -160,6 +160,21 @@ test("Commerce over Streamable HTTP and the REST API", async (t) => {
     assert.equal(repeated.cart_version, updated.cart_version);
   });
 
+  await t.test("requires every requested dish at the same restaurant", async () => {
+    const { client } = await user({ city: "Bengaluru", diet: "veg", allergens: ["peanut"] });
+    const matched = searchResultSchema.parse(await tool(client, "search_restaurants", {
+      dish_queries: ["dosa", "idli"], sort_by: "distance",
+    }));
+    assert.ok(matched.restaurants.length);
+    for (const restaurant of matched.restaurants) {
+      for (const term of ["dosa", "idli"]) {
+        assert.ok(restaurant.matching_dishes.some((dish) => dish.name.toLowerCase().includes(term)));
+      }
+      assert.ok(restaurant.matching_dishes.every((dish) => !dish.allergens.includes("peanut")));
+    }
+    assert.equal(cartSchema.parse(await tool(client, "view_cart")).items.length, 0);
+  });
+
   await t.test("requires the current unexpired preview, isolates users, and persists exactly one order", async () => {
     const profile: EvalProfile = { city: "Bengaluru", diet: "veg", allergens: ["peanut"], budget: 600 };
     const first = await user(profile);

@@ -32,7 +32,7 @@ export function createMcpServer(commerce: Commerce, profile: Profile) {
   const server = new McpServer({ name: "twiggy-genie", version: "0.1.0" });
   const readOnly = { readOnlyHint: true, openWorldHint: false };
   server.registerTool("search_restaurants", {
-    description: "Find open restaurants and qualifying dishes. For 'restaurants near me', set sort_by to distance and omit query. For food such as dosa, set query_kind to dish and pass the dish name, max_total and max_eta_minutes. Keep the same constraints when adding to cart. Say when eta_basis is city_reference.",
+    description: "Find open restaurants and qualifying dishes. Use dish_queries for restaurants serving every requested dish on one menu. Use sort_by distance for nearby results. For one dish, set query_kind to dish and pass its name as query. Keep the same price and ETA constraints when adding to cart. Say when eta_basis is city_reference.",
     inputSchema: searchSchema,
     outputSchema: searchResultSchema,
     annotations: readOnly,

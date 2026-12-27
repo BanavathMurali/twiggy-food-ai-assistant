@@ -184,6 +184,29 @@ export class GenieTurn {
       return { text: this.line(`Your delivery city is ${this.profile.city}. Update your profile to search for orders in ${intent.city}.`,
         `आपकी delivery city ${this.profile.city} है। ${intent.city} में order करने के लिए profile update कीजिए।`) };
     }
+    if (intent.kind === "menu_match" && intent.dish_queries) {
+      const names = intent.dish_queries;
+      const result = await this.mcp.call("search_restaurants", searchResultSchema, {
+        ...intent.constraints, cuisine: intent.cuisine, dish_queries: names, query: intent.restaurant,
+        query_kind: intent.restaurant ? "restaurant" : undefined,
+        sort_by: intent.nearby ? "distance" : "rating", limit: 5,
+      });
+      const requested = names.join(" + ");
+      if (!result.restaurants.length) return { text: this.line(
+        `I found no open restaurant in ${this.profile.city} serving ${requested} together within your filters.`,
+        `${this.profile.city} में आपकी filters के साथ ${requested} एक साथ serving करने वाला open restaurant नहीं मिला।`,
+      ) };
+      const rows = result.restaurants.map((restaurant) => {
+        const dishes = names.map((name) =>
+          restaurant.matching_dishes.find((dish) => dish.name.toLowerCase().includes(name.toLowerCase()))?.name ?? name);
+        return `• ${restaurant.name} · ${restaurant.rating.toFixed(1)}★ · ${restaurant.distance_km.toFixed(2)} km — ${dishes.join(" + ")}`;
+      });
+      const origin = result.eta_basis === "delivery_point" ? "your saved delivery pin" : "the city reference point";
+      return { text: this.line(
+        `Open restaurants in ${this.profile.city} serving ${requested}. Distances are from ${origin}.\n${rows.join("\n")}`,
+        `${this.profile.city} में ${requested} serving करने वाले open restaurants। Distance ${origin} से है।\n${rows.join("\n")}`,
+      ) };
+    }
     if (intent.kind === "nearby") {
       const result = await this.mcp.call("search_restaurants", searchResultSchema, {
         ...intent.constraints, cuisine: intent.cuisine, sort_by: "distance", limit: 5,

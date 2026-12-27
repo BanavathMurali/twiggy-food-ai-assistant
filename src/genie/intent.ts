@@ -3,7 +3,9 @@ import { allergenSchema, constraintsSchema, type City, type Constraints, type Di
 import type { Language } from "./contracts.js";
 
 type SearchIntent = {
-  kind: "browse" | "order" | "swap" | "nearby";
+  kind: "browse" | "order" | "swap" | "nearby" | "menu_match";
+  dish_queries?: string[];
+  nearby?: boolean;
   query?: string;
   restaurant?: string;
   city?: City;
@@ -166,6 +168,11 @@ export function createIntentReader(restaurants: Restaurant[], dishes: Dish[]) {
   const restaurantNames = restaurants.map((restaurant) => normalize(restaurant.name))
     .sort((a, b) => b.length - a.length);
   const cities = [...new Set(restaurants.map((restaurant) => restaurant.city))];
+  function dishQuery(text: string) {
+    const alias = dishAliases.find((name) => contains(text, name));
+    return alias ? dishNames.get(alias)
+      : text.match(/\b(?:fried rice|biryani|noodles|paneer|dosa|paratha|salad|idli|khichdi|chicken|upma)\b/)?.[0];
+  }
 
   function read(text: string, hasReview: boolean): Intent {
     const normalized = normalize(text);
@@ -190,7 +197,7 @@ export function createIntentReader(restaurants: Restaurant[], dishes: Dish[]) {
     const swap = /\b(?:swap|replace|change) (?:the )?(.+?) (?:for|with|to) (.+)$/.exec(normalized);
     const target = swap?.[2] ?? normalized;
     const knownRestaurant = restaurantNames.find((name) => contains(target, name));
-    const dishText = knownRestaurant ? target.replace(knownRestaurant, " ") : target;
+    const dishText = (knownRestaurant ? target.replace(knownRestaurant, " ") : target).replace(/\bidly\b/g, "idli");
     const alias = dishAliases.find((name) => contains(dishText, name));
     const broaderDish = dishText.match(/\b(?:fried rice|biryani|noodles|paneer|dosa|paratha|salad|idli|khichdi|chicken|upma)\b/)?.[0];
     const query = alias ? dishNames.get(alias) : broaderDish;
@@ -209,6 +216,10 @@ export function createIntentReader(restaurants: Restaurant[], dishes: Dish[]) {
     const cuisine = supportedCuisines.find(([alias]) => new RegExp(`\\b(?:${alias})\\b`).test(target))?.[1];
     const explicitDishId = target.match(/\bd\d{4}\b/i)?.[0].toUpperCase();
     const nearby = /\b(?:near me|enar me|nearby|nearest|closest|around me|around here|mere paas|aas paas|nazdeek)\b/.test(normalized);
+    const dishQueries = [...new Set(dishText.split(/\b(?:and|aur)\b/).map(dishQuery).filter((dish) => dish !== undefined))];
+    if (!swap && dishQueries.length > 1) {
+      return { kind: "menu_match", dish_queries: dishQueries.slice(0, 8), restaurant, city, cuisine, nearby, quantity: 1, constraints };
+    }
     if (nearby && !query && !explicitDishId && !/\b(?:order|add|chahiye)\b/.test(normalized)) {
       return { kind: "nearby", city, cuisine, quantity: 1, constraints };
     }
@@ -226,7 +237,7 @@ export function createIntentReader(restaurants: Restaurant[], dishes: Dish[]) {
       return { kind: "clarify" };
     }
 
-    const browse = (/\b(?:show|find|suggest|browse|options|recommend|what can|dikhao|batao)\b/.test(normalized)
+    const browse = (/\b(?:show|find|suggest|browse|options|recommend|available|what can|dikhao|batao)\b/.test(normalized)
       && !/\b(?:order|add|chahiye)\b/.test(normalized))
       || /\b(?:don t|do not|dont|mat) (?:order|add)\b/.test(normalized);
     return {
