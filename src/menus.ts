@@ -32,6 +32,8 @@ export async function searchRestaurants(
   const matchDish = input.query_kind === "dish" || (!input.query_kind && Boolean(query && rows.some((item) =>
     item.dishes.some((dish) => dish.name.toLowerCase().includes(query)))));
   const cuisine = input.cuisine?.toLowerCase();
+  const dishQueries = input.dish_queries?.map((name) => name.toLowerCase());
+  const nameIncludes = (name: string, term: string) => name.toLowerCase().includes(term);
   const restaurants: SearchResult["restaurants"] = [];
   for (const { dishes, ...restaurant } of rows) {
     if (cuisine && restaurant.cuisine.toLowerCase() !== cuisine) continue;
@@ -41,6 +43,7 @@ export async function searchRestaurants(
     const matchingDishes = dishes.flatMap((dish) => {
       if (input.dish_id && dish.id !== input.dish_id) return [];
       if (query && (matchDish ? !dish.name.toLowerCase().includes(query) : !nameMatches)) return [];
+      if (dishQueries && !dishQueries.some((term) => nameIncludes(dish.name, term))) return [];
       if (input.veg_type && dish.veg_type !== input.veg_type) return [];
       if (!matchesDiet(dish, rules.diet)) return [];
       if (dish.allergens.some((allergen) => rules.allergens.has(allergen))) return [];
@@ -55,11 +58,14 @@ export async function searchRestaurants(
     if (matchingDishes.length === 0) continue;
     matchingDishes.sort((a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes
       || a.price - b.price || a.id.localeCompare(b.id));
+    const representatives = dishQueries?.map((term) => matchingDishes.find((dish) => nameIncludes(dish.name, term)));
+    if (representatives?.some((dish) => !dish)) continue;
+    const visible = [...new Set([...(representatives ?? []).filter((dish) => dish !== undefined), ...matchingDishes])];
     restaurants.push({
       ...restaurant,
       distance_km: travel.distance_km,
       min_eta_minutes: Math.min(...matchingDishes.map((dish) => dish.eta_minutes)),
-      matching_dishes: matchingDishes.slice(0, 8),
+      matching_dishes: visible.slice(0, 8),
       matching_dish_count: matchingDishes.length,
     });
   }

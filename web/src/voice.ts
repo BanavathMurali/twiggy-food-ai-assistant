@@ -262,11 +262,16 @@ export function useVoice(cloud = false, easyVoice = false, geminiTranscription =
       timeout.current = setTimeout(() => {
         if (recorder.state === "recording") recorder.stop();
       }, 18_000);
-    } catch {
+    } catch (error) {
       stream?.getTracks().forEach((track) => track.stop());
       if (recording.current !== current) return;
       cancelListening();
-      setError("The microphone could not start. Check your browser's microphone permission.");
+      const name = error instanceof Error ? error.name : "";
+      if (!navigator.mediaDevices) setError("This browser view cannot access the microphone. Open Genie directly in Chrome or Safari.");
+      else if (name === "NotAllowedError" || name === "SecurityError") setError("Microphone access is blocked. Allow it in your browser’s site settings and try again.");
+      else if (name === "NotFoundError") setError("No microphone was found. Connect a microphone or use text.");
+      else if (name === "NotReadableError") setError("The browser could not read the microphone. Check your system microphone settings and try again.");
+      else setError("Recording could not start in this browser. Try opening Genie directly or use text.");
     }
   }
 

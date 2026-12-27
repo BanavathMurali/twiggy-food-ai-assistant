@@ -61,3 +61,15 @@ test("recognizes nearby discovery and strictly below-budget, below-ETA ordering"
   assert.equal(onlyEta.constraints.max_total, undefined);
   assert.equal(onlyEta.constraints.max_eta_minutes, 40);
 });
+
+test("recognizes co-availability questions and the idly spelling without creating an order", () => {
+  const nearby = reader.read("find best restaruangs near me that serve dosa and idly", false);
+  assert.equal(nearby.kind, "menu_match");
+  if (nearby.kind !== "menu_match") throw new Error("Expected menu matching");
+  assert.deepEqual(nearby.dish_queries, ["dosa", "idli"]);
+  assert.equal(nearby.nearby, true);
+  const available = reader.read("together dosa and biryani in any restaurant available?", false);
+  assert.equal(available.kind, "menu_match");
+  if (available.kind !== "menu_match") throw new Error("Expected menu matching");
+  assert.deepEqual(available.dish_queries, ["dosa", "biryani"]);
+});
