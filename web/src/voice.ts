@@ -277,7 +277,8 @@ export function useVoice(cloud = false, easyVoice = false, geminiTranscription =
 
   function listen(mode: VoiceMode, language: Language, finish: (transcript: string) => void) {
     setError("");
-    if (cloud || geminiTranscription) {
+    const preferBrowser = mode === "conversation" && Boolean(Recognizer);
+    if ((cloud || geminiTranscription) && !preferBrowser) {
       void recordTurn(mode, finish);
       return;
     }
@@ -301,6 +302,7 @@ export function useVoice(cloud = false, easyVoice = false, geminiTranscription =
     setInterim("");
     let submitted = false;
     let failed = false;
+    let useRecording = false;
     recognition.onresult = (event) => {
       if (active.current !== recognition) return;
       let finalText = "";
@@ -320,6 +322,9 @@ export function useVoice(cloud = false, easyVoice = false, geminiTranscription =
     };
     recognition.onerror = (event) => {
       failed = true;
+      useRecording = !submitted && preferBrowser && (cloud || geminiTranscription)
+        && ["network", "service-not-allowed", "language-not-supported"].includes(event.error);
+      if (useRecording) return;
       if (active.current === recognition && event.error !== "aborted") {
         setError(messages[event.error] ?? "Could not start voice recognition. Try the microphone again.");
       }
@@ -330,6 +335,10 @@ export function useVoice(cloud = false, easyVoice = false, geminiTranscription =
       active.current = null;
       setListening(null);
       setInterim("");
+      if (useRecording) {
+        void recordTurn(mode, finish);
+        return;
+      }
       if (!submitted && !failed) setError(messages["no-speech"]);
     };
     try {

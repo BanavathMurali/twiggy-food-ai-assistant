@@ -103,7 +103,7 @@ export function VoiceStudio({
               <span key={height} style={{ height }} />)}</div>
             <p className="studio-state" role="status">{stateLabel}</p>
             {running ? <p className="studio-tool"><Activity size={14} /> <code>{running.name}</code></p>
-              : state === "ready" && <p className="studio-hint">Tap the mic to begin a turn.</p>}
+              : state === "ready" && <p className="studio-hint">Tap the mic and speak. Genie sends your request when the turn ends. Review checkout before sending a confirmation.</p>}
           </div>
           <div className="studio-transcript" aria-live="polite">
             {voice.interim || transcript

@@ -245,7 +245,14 @@ export function Workbench({
   function listenInStudio() {
     if (!voice.listening) setVoiceDraft(null);
     voice.listen("conversation", voiceLanguage, (text) => {
-      setVoiceDraft(text);
+      if (!studioActive.current || activeTurn.current) return;
+      if (session.review) {
+        setVoiceDraft(text);
+        return;
+      }
+      setVoiceTranscript(text);
+      setVoiceReply(undefined);
+      message(text, voiceLanguage, true);
     });
   }
 
