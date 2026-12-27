@@ -23,6 +23,7 @@ const config = z.object({
   OPENAI_API_KEY: z.string().min(1).optional(),
   EASYVOICE_API_KEY: z.string().min(1).optional(),
   GENIE_BROWSER_PLAYBACK: z.enum(["true", "false"]).optional(),
+  GENIE_LIVE_VOICE: z.enum(["true", "false"]).optional(),
   RENDER_EXTERNAL_URL: z.url().optional(),
   PORT: z.coerce.number().int().min(1).max(65535).optional(),
   TWIGGY_HOST: z.string().default("127.0.0.1"),
@@ -63,6 +64,7 @@ try {
     intents: createIntentReader(catalogue.restaurants, catalogue.dishes),
     voiceKey: config.OPENAI_API_KEY,
     geminiVoiceKey: config.GEMINI_API_KEY,
+    liveVoiceKey: config.GENIE_LIVE_VOICE === "true" ? config.GEMINI_API_KEY : undefined,
     easyVoiceKey: config.GENIE_BROWSER_PLAYBACK === "true" ? undefined : config.EASYVOICE_API_KEY,
     model: config.GENIE_MODEL_URL && config.GENIE_MODEL ? {
       url: config.GENIE_MODEL_URL, model: config.GENIE_MODEL, apiKey: config.GENIE_MODEL_API_KEY,

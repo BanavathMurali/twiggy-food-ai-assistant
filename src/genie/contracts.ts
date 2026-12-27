@@ -83,6 +83,7 @@ export type Message = {
 export type GenieSnapshot = {
   cloud_voice?: boolean;
   gemini_transcription?: boolean;
+  live_voice?: boolean;
   easy_voice?: boolean;
   user: { name: string; email: string };
   profile: WebProfile | null;

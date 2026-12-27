@@ -33,4 +33,6 @@ Checkout starts with a preview and a short-lived confirmation ID tied to the cur
 
 The browser records each microphone turn. Gemini transcribes recordings and can interpret requests that fall outside the local parser. EasyVoice generates English reply audio. Hinglish playback uses the browser when OpenAI is absent. Those services process speech or wording. Menu selection, constraints, prices and status come from commerce through MCP.
 
+The optional Gemini Live mode uses a short-lived, single-use token issued to a signed-in profile. The browser streams microphone and reply audio directly with Gemini. Its one delegated operation searches eligible dishes through the existing MCP tool. Cart edits, approvals, order placement, and tracking stay in the established checkout flow.
+
 The Render Blueprint provisions one web service and an internal PostgreSQL database. Render supplies the HTTPS hostname and port and generates the session secret. Provider keys are configured as server secrets. The liveness check runs at `/health`. See the [deployment and verification instructions](README.md#deploy-on-render).

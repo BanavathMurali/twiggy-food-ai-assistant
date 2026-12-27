@@ -61,11 +61,24 @@ Set these server environment variables before starting Genie. Keep the values in
 | `OPENAI_API_KEY` | `gpt-transcribe` for microphone turns and `gpt-realtime-2.1-mini` for spoken replies. OpenAI API billing is separate from ChatGPT. |
 | `GEMINI_API_KEY` | Gemini 3.5 Flash-Lite for chat interpretation and microphone transcription. OpenAI takes precedence for transcription when configured. A custom `GENIE_MODEL_URL` and `GENIE_MODEL` take precedence for chat. |
 | `GENIE_BROWSER_PLAYBACK` | Render sets this to `true` to use browser speech for Gemini replies. Set it to `false` to enable EasyVoice if its key is configured. |
+| `GENIE_LIVE_VOICE` | Set to `true` to opt into Gemini Live 1 using the existing `GEMINI_API_KEY`. The default keeps the current voice clip flow. |
 | `EASYVOICE_API_KEY` | EasyVoice’s free `nova` voice for English replies. Hinglish playback uses browser speech when OpenAI is absent. |
 
 For a local `.env` file, build with `npm run build` and start with `node --env-file=.env dist/server.js`. Keep your existing database settings in the environment. Create keys in the [OpenAI dashboard](https://platform.openai.com/api-keys) and [Google AI Studio](https://aistudio.google.com/apikey).
 
 With either transcription provider configured, tap the mic to record and tap again to send. Clips stop automatically after 18 seconds. Dictation fills an editable draft. Voice chat sends the transcript through Genie and reads the resulting reply. Recordings go to the selected transcription provider, and reply text goes to the selected speech provider. Cloud voice routes require a signed-in profile. With neither transcription key configured, Genie uses browser recognition.
+
+### Try real-time voice on a review build
+
+Set `GENIE_LIVE_VOICE=true` with an unbilled Gemini API project to try Gemini Live 1 within Google's free-tier quota. In **Talk to Genie**, choose **Start live voice**, allow microphone access, and ask a menu question. The model streams audio replies. Choose **End live voice** to disconnect. The preview session also ends after two minutes. Live voice uses authenticated MCP menu lookup. To order, use Discover and approve the existing checkout preview. Text chat continues to use Gemini 3.5 Flash-Lite for model-based interpretation.
+
+```sh
+TWIGGY_BASE_URL=http://127.0.0.1:4103 node scripts/genie-live-smoke.mjs /path/to/menu-question.wav
+```
+
+Use an English WAV with three seconds of silence followed by “Which restaurants near me serve both dosa and idli?” The lead-in gives the connection time to open before the test prompt. The test verifies streamed audio, matching dishes and a cart that stays empty.
+
+On Render, use the **web service → Environment → Add Environment Variable** controls to set `GENIE_LIVE_VOICE` on a separate preview service. The free mode needs no OpenAI key. For a paid OpenAI trial, add `OPENAI_API_KEY` in a test service's Environment settings and keep the value out of GitHub. In this codebase, that key enables the existing OpenAI clip transcription and speech pipeline. GPT-Live itself would require a separate integration. See [Google Live pricing](https://aistudio.google.com/docs/pricing#gemini-live-1), [OpenAI GPT-Live pricing](https://developers.openai.com/api/docs/models/gpt-live-1.2) and [Render secret settings](https://render.com/docs/configure-environment-variables).
 
 Local sessions use an auth secret generated in the ignored `.local` directory. Set `BETTER_AUTH_URL` and a strong `BETTER_AUTH_SECRET` when running Genie on a non-local host.
 

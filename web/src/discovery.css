@@ -211,6 +211,8 @@
 .studio-close { margin-left: auto; }
 .studio-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(210px, 1fr); }
 .studio-stage { padding: 14px 16px; background: #20352a; color: #fcf8e9; min-width: 0; }
+.live-voice-controls { padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid #d4e1d333; }
+.live-voice-controls p { margin-top: 4px; font-size: 12px; }
 .studio-language {
   display: flex; justify-content: space-between; gap: 6px; align-items: center;
 }

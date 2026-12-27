@@ -4,13 +4,15 @@ import type { Cart, Order } from "../../src/contracts";
 import type { Language, Message, Review, ToolTrace, WebProfile } from "../../src/genie/contracts";
 import { rupees } from "./cart-pane";
 import { diets } from "./entry";
+import { useLiveVoice } from "./live-voice";
 import type { useVoice } from "./voice";
 
 export function VoiceStudio({
-  open, profile, cart, order, review, voice, language, transcript, draft, cartError, onDraftChange, onSendDraft, reply, traces, busy,
+  open, liveEnabled, profile, cart, order, review, voice, language, transcript, draft, cartError, onDraftChange, onSendDraft, reply, traces, busy,
   muteReplies, onMute, onLanguage, onListen, onClose, onKeyboard, onApprove,
 }: {
   open: boolean;
+  liveEnabled: boolean;
   profile: WebProfile;
   cart: Cart | null;
   order: Order | null;
@@ -34,6 +36,9 @@ export function VoiceStudio({
   onApprove: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const live = useLiveVoice();
+  const liveActive = live.status !== "idle";
+  useEffect(() => { if (!open) live.stop(); }, [open, live.stop]);
   useEffect(() => {
     if (open && !dialog.current?.open) dialog.current?.showModal();
     else if (!open && dialog.current?.open) dialog.current.close();
@@ -63,6 +68,21 @@ export function VoiceStudio({
       </header>
       <div className="studio-grid">
         <section className="studio-stage" data-state={state} aria-label="Voice conversation">
+          {liveEnabled && <div className="live-voice-controls">
+            <button type="button" className="button discover-voice" disabled={busy || listening}
+              onClick={() => {
+                if (liveActive) live.stop();
+                else {
+                  voice.stopSpeaking();
+                  void live.start();
+                }
+              }}>{liveActive ? "End live voice" : "Start live voice"}</button>
+            <p role="status">{live.status === "connecting" ? "Connecting…" : live.status === "live"
+              ? "Live microphone on" : "Gemini Live · menu lookup"}</p>
+            <p>Audio goes to Gemini while live. Use the cart to check out.</p>
+            {live.error && <p className="studio-error" role="alert">{live.error}</p>}
+          </div>}
+          <div hidden={liveActive}>
           <div className="studio-language">
             <label>Speech language
               <select aria-label="Conversation language" value={language} disabled={listening || busy}
@@ -121,6 +141,7 @@ export function VoiceStudio({
             : voice.easyVoice && language === "english"
               ? "Your browser transcribes the microphone. EasyVoice generates spoken replies. Genie saves the transcript in chat."
               : "Voice input uses your browser’s speech recognition. Genie saves the transcript in chat."}</p>
+          </div>
         </section>
         <aside className="studio-cart" aria-label="Voice order summary">
           <div className="studio-cart-title"><ShoppingBag size={19} /><h3>Order summary</h3></div>
