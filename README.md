@@ -59,7 +59,8 @@ Set these server environment variables before starting Genie. Keep the values in
 | Variable | Enables |
 | --- | --- |
 | `OPENAI_API_KEY` | `gpt-transcribe` for microphone turns and `gpt-realtime-2.1-mini` for spoken replies. OpenAI API billing is separate from ChatGPT. |
-| `GEMINI_API_KEY` | Gemini 3.1 Flash-Lite for chat interpretation and microphone transcription. OpenAI takes precedence for transcription when configured. A custom `GENIE_MODEL_URL` and `GENIE_MODEL` take precedence for chat. |
+| `GEMINI_API_KEY` | Gemini 3.5 Flash-Lite for chat interpretation and microphone transcription. OpenAI takes precedence for transcription when configured. A custom `GENIE_MODEL_URL` and `GENIE_MODEL` take precedence for chat. |
+| `GENIE_BROWSER_PLAYBACK` | Render sets this to `true` to use browser speech for Gemini replies. Set it to `false` to enable EasyVoice if its key is configured. |
 | `EASYVOICE_API_KEY` | EasyVoice’s free `nova` voice for English replies. Hinglish playback uses browser speech when OpenAI is absent. |
 
 For a local `.env` file, build with `npm run build` and start with `node --env-file=.env dist/server.js`. Keep your existing database settings in the environment. Create keys in the [OpenAI dashboard](https://platform.openai.com/api-keys) and [Google AI Studio](https://aistudio.google.com/apikey).

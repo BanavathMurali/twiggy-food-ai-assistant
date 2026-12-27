@@ -14,6 +14,14 @@ async function withVoice(file, storageState, run) {
   ] });
   try {
     const page = await browser.newPage({ permissions: ["microphone"], storageState });
+    await page.addInitScript(() => {
+      if (!window.speechSynthesis) return;
+      const speak = window.speechSynthesis.speak.bind(window.speechSynthesis);
+      window.speechSynthesis.speak = (utterance) => {
+        window.genieSpokenReply = utterance.text;
+        return speak(utterance);
+      };
+    });
     await page.goto(origin);
     return await run(page);
   } finally {
@@ -51,15 +59,21 @@ const state = await withVoice(request, undefined, async (page) => {
   await page.getByLabel("City", { exact: true }).selectOption("Bengaluru");
   await page.getByLabel(/Default budget/).fill("400");
   await page.getByRole("button", { name: "Start ordering" }).click();
-  const [audio] = await Promise.all([page.waitForResponse((res) => res.url().endsWith("/voice/reply")), speak(page)]);
-  assert.equal(audio.status(), 200);
-  assert.match(audio.headers()["content-type"], /^audio\/mpeg/);
-  assert.ok((await audio.body()).length > 1000);
+  const settings = await (await page.request.get(origin + "/api/genie/state")).json();
+  if (settings.easy_voice) {
+    const [audio] = await Promise.all([page.waitForResponse((res) => res.url().endsWith("/voice/reply")), speak(page)]);
+    assert.equal(audio.status(), 200);
+    assert.match(audio.headers()["content-type"], /^audio\/mpeg/);
+    assert.ok((await audio.body()).length > 1000);
+  } else {
+    await speak(page);
+    await page.waitForFunction(() => /dosa/i.test(window.genieSpokenReply ?? ""));
+  }
   const snapshot = await (await page.request.get(origin + "/api/genie/state")).json();
   assert.match(snapshot.cart.items[0].name, /dosa/i);
   assert.ok(snapshot.cart.total < 400 && snapshot.cart.eta.minutes < 40);
   assert.equal(snapshot.order, null);
-  console.log(`EasyVoice replied. Pending preview ₹${snapshot.cart.total}, ${snapshot.cart.eta.minutes} min.`);
+  console.log(`${settings.easy_voice ? "EasyVoice" : "Browser speech"} received the reply. Pending preview ₹${snapshot.cart.total}, ${snapshot.cart.eta.minutes} min.`);
   return page.context().storageState();
 });
 
