@@ -65,19 +65,22 @@ export function Workbench({
   const [trace, setTrace] = useState<ToolTrace[]>([]);
   const [showTools, setShowTools] = useState(true);
   const [editing, setEditing] = useState(false);
-  const [tab, setTab] = useState<"chat" | "cart">("chat");
+  const [drawer, setDrawer] = useState<"cart" | "orders" | null>(null);
   const [section, setSection] = useState<"discover" | "ask">("discover");
   const [studioOpen, setStudioOpen] = useState(false);
   const [voiceTranscript, setVoiceTranscript] = useState("");
+  const [voiceDraft, setVoiceDraft] = useState<string | null>(null);
   const [voiceReply, setVoiceReply] = useState<Message>();
   const [muteReplies, setMuteReplies] = useState(false);
   const [notice, setNotice] = useState("");
   const [voiceLanguage, setVoiceLanguage] = useState<Language>("hinglish");
   const [error, setError] = useState("");
+  const [cartError, setCartError] = useState("");
   const activeTurn = useRef<AbortController | null>(null);
   const chatEnd = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const profileDialog = useRef<HTMLDialogElement>(null);
+  const cartDialog = useRef<HTMLDialogElement>(null);
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const studioActive = useRef(false);
   const studioMuted = useRef(false);
@@ -91,8 +94,12 @@ export function Workbench({
     void voice.checkPack(voiceLanguage);
   }, [voiceLanguage, voice.checkPack]);
   useEffect(() => {
-    if (tab === "chat") chatEnd.current?.scrollIntoView({ block: "end" });
-  }, [session.messages, partial, busy, tab]);
+    if (section === "ask" && !drawer) chatEnd.current?.scrollIntoView({ block: "end" });
+  }, [session.messages, partial, busy, section, drawer]);
+  useEffect(() => {
+    if (drawer && !cartDialog.current?.open) cartDialog.current?.showModal();
+    if (!drawer && cartDialog.current?.open) cartDialog.current.close();
+  }, [drawer]);
   useEffect(() => {
     if (editing && !profileDialog.current?.open) profileDialog.current?.showModal();
     else if (!editing && profileDialog.current?.open) profileDialog.current.close();
@@ -116,8 +123,9 @@ export function Workbench({
     setTrace([]);
     setPartial("");
     setError("");
-    if (input.kind === "message" || input.kind === "select") {
-      setTab("chat");
+    setCartError("");
+    const conversational = input.kind === "message" || input.kind === "select";
+    if (conversational) {
       setSection("ask");
     }
     if (input.kind === "catalogue_add") setNotice("");
@@ -127,6 +135,7 @@ export function Workbench({
       setSession((prev) => ({ ...prev, messages: [...prev.messages, user] }));
     }
     let spoken: Message | undefined;
+    let actionFailed = false;
     try {
       await streamTurn(input, (event) => {
         switch (event.type) {
@@ -142,14 +151,19 @@ export function Workbench({
             break;
           case "order":
             setSession((prev) => ({ ...prev, order: event.order }));
+            setDrawer((current) => current === "cart" ? "orders" : current);
             break;
           case "review":
             setSession((prev) => ({ ...prev, review: event.review }));
             break;
+          case "action_error":
+            actionFailed = true;
+            setCartError(event.message);
+            break;
           case "complete":
             setSession((prev) => ({ ...prev, messages: event.messages }));
             setPartial("");
-            spoken = event.messages.at(-1);
+            if (conversational) spoken = event.messages.at(-1);
             break;
         }
       }, controller.signal);
@@ -157,10 +171,11 @@ export function Workbench({
         setVoiceReply(spoken);
         if (studioActive.current && !studioMuted.current) voice.speak(spoken.text, spoken.language, spoken.id);
       }
-      if (input.kind === "catalogue_add" && spoken) setNotice(spoken.text);
+      if (input.kind === "catalogue_add" && !actionFailed) setNotice("Added to your cart.");
     } catch (error) {
       if (!controller.signal.aborted) {
-        setError(error instanceof Error ? error.message : "The request could not be completed.");
+        const showError = conversational ? setError : setCartError;
+        showError(error instanceof Error ? error.message : "The request could not be completed.");
         try { setSession(await loadGenie()); } catch { /* Keep the most recent data on screen. */ }
       }
     } finally {
@@ -197,18 +212,17 @@ export function Workbench({
   const hasConversation = session.messages.length > 0 || busy;
 
   function showOrders() {
-    setTab("cart");
-    requestAnimationFrame(() => document.getElementById("order-tracking")?.scrollIntoView({ block: "nearest" }));
+    setDrawer("orders");
   }
 
   function showSection(next: "discover" | "ask") {
     setSection(next);
-    setTab("chat");
   }
 
   function openStudio() {
     studioActive.current = true;
     voice.cancelListening();
+    setVoiceDraft(null);
     setStudioOpen(true);
   }
 
@@ -220,11 +234,27 @@ export function Workbench({
   }
 
   function listenInStudio() {
+    if (!voice.listening) setVoiceDraft(null);
     voice.listen("conversation", voiceLanguage, (text) => {
-      setVoiceTranscript(text);
-      setVoiceReply(undefined);
-      message(text, voiceLanguage, true);
+      setVoiceDraft(text);
     });
+  }
+
+  function sendVoiceDraft() {
+    const text = voiceDraft?.trim();
+    if (!text || busy || activeTurn.current) return;
+    setVoiceDraft(null);
+    setVoiceTranscript(text);
+    setVoiceReply(undefined);
+    message(text, voiceLanguage, true);
+  }
+
+  function approveCheckout() {
+    const review = session.review;
+    if (!review) return;
+    setVoiceDraft(null);
+    void send({ kind: "approve", language: activeToolLanguage,
+      approval: { confirmation_id: review.confirmation_id, stage: review.stage } });
   }
 
   function editProfile() {
@@ -232,7 +262,7 @@ export function Workbench({
     setEditing(true);
   }
 
-  return <div className={`workbench tab-${tab}`}>
+  return <div className="workbench">
     <header className="site-header">
       <div className="site-header-inner">
         <div className="site-identity">
@@ -247,7 +277,7 @@ export function Workbench({
           <button type="button" aria-current={section === "discover" ? "page" : undefined}
             onClick={() => showSection("discover")}><Compass size={16} /> Discover</button>
           <button type="button" aria-current={section === "ask" ? "page" : undefined}
-            onClick={() => showSection("ask")}><MessageCircle size={16} /> Ask Genie</button>
+            onClick={() => showSection("ask")}><MessageCircle size={16} /> Chat</button>
         </nav>
         <div className="site-actions">
           <button className="header-orders" aria-label="Orders" onClick={showOrders}>
@@ -273,9 +303,8 @@ export function Workbench({
     </header>
     <div className="workspace-frame">
       <nav className="mobile-tabs" aria-label="View">
-        <button aria-pressed={tab === "chat" && section === "discover"} onClick={() => showSection("discover")}><Compass size={16} /> Discover</button>
-        <button aria-pressed={tab === "chat" && section === "ask"} onClick={() => showSection("ask")}><MessageCircle size={16} /> Chat</button>
-        <button aria-pressed={tab === "cart"} onClick={() => setTab("cart")}><ShoppingBag size={16} /> Cart {cartCount > 0 ? `(${cartCount})` : ""}</button>
+        <button aria-pressed={section === "discover"} onClick={() => showSection("discover")}><Compass size={16} /> Discover</button>
+        <button aria-pressed={section === "ask"} onClick={() => showSection("ask")}><MessageCircle size={16} /> Chat</button>
       </nav>
       <div className="workspace-grid">
         {section === "discover" ? <div className="discover-shell">
@@ -283,7 +312,12 @@ export function Workbench({
             <button className="icon-button" aria-label="Dismiss catalogue update" onClick={() => setNotice("")}><X size={17} /></button>
           </div>}
           {error && <div className="catalogue-notice catalogue-error" role="alert"><p>{error}</p></div>}
-          <Discover profile={profile} busy={busy} onAsk={() => showSection("ask")} onVoice={openStudio}
+          {cartError && !drawer && <div className="catalogue-notice catalogue-error" role="alert"><p>{cartError}</p></div>}
+          <Discover profile={profile} busy={busy} onAsk={(query) => {
+            if (query) setDraft(query);
+            showSection("ask");
+            requestAnimationFrame(() => composer.current?.focus());
+          }} onVoice={openStudio}
             onAdd={(dish_id, constraints) => void send({ kind: "catalogue_add", dish_id, constraints, language: "english" })} />
         </div> : <main className="chat-shell">
           <header className="chat-header">
@@ -359,23 +393,41 @@ export function Workbench({
             </form>
           </div>
         </main>}
-        <CartPane cart={session.cart} order={session.order} review={session.review} disabled={busy}
+      </div>
+      <div className="cart-dock">
+        <button className="cart-dock-button" type="button" aria-haspopup="dialog" onClick={() => setDrawer("cart")}>
+          <ShoppingBag size={18} /><span>View cart <small>{cartCount} {cartCount === 1 ? "item" : "items"}</small></span>
+          {cartCount > 0 && <strong>{rupees(session.cart?.total ?? 0)}</strong>} <ArrowRight size={17} />
+        </button>
+      </div>
+    </div>
+    <dialog className="cart-drawer" aria-labelledby="cart-drawer-title" ref={cartDialog}
+      onClose={() => setDrawer(null)} onClick={(event) => {
+        if (event.target === event.currentTarget) setDrawer(null);
+      }}>
+      {drawer && <div className="cart-drawer-body">
+        <header className="cart-drawer-header">
+          <h2 id="cart-drawer-title">{drawer === "cart" ? "Cart" : "Orders"}</h2>
+          <button type="button" className="icon-button" aria-label="Close cart drawer" onClick={() => setDrawer(null)}><X size={20} /></button>
+        </header>
+        <nav className="cart-drawer-tabs" aria-label="Cart drawer">
+          <button type="button" aria-pressed={drawer === "cart"} onClick={() => setDrawer("cart")}>Cart</button>
+          <button type="button" aria-pressed={drawer === "orders"} onClick={showOrders}>Tracking</button>
+        </nav>
+        <CartPane view={drawer} cart={session.cart} order={session.order} review={session.review} disabled={busy} error={cartError}
           onQuantity={(dish_id, quantity) => void send({ kind: "quantity", dish_id, quantity, language: activeToolLanguage })}
           onPreview={() => void send({ kind: "preview", language: activeToolLanguage })}
-          onApprove={() => message("Yes, place this order", activeToolLanguage)}
+          onApprove={approveCheckout}
           onCancel={(order_id) => void send({ kind: "cancel", order_id, language: activeToolLanguage })} />
-      </div>
-      {tab === "chat" && cartCount > 0 && <button className="mobile-cart-dock" type="button" onClick={() => setTab("cart")}>
-        <ShoppingBag size={17} /> {cartCount} {cartCount === 1 ? "item" : "items"}
-        <strong>{rupees(session.cart?.total ?? 0)}</strong> <span>View cart <ArrowRight size={15} /></span>
-      </button>}
-    </div>
+      </div>}
+    </dialog>
     <dialog className="settings-dialog" ref={profileDialog} onClose={() => setEditing(false)}>
       {editing && <ProfileForm initial={profile} onClose={() => setEditing(false)}
         onSaved={async () => { setSession(await loadGenie()); setEditing(false); }} />}
     </dialog>
     <VoiceStudio open={studioOpen} profile={profile} cart={session.cart} order={session.order} review={session.review}
-      voice={voice} language={voiceLanguage} transcript={voiceTranscript} reply={voiceReply} traces={trace} busy={busy}
+      voice={voice} language={voiceLanguage} transcript={voiceTranscript} draft={voiceDraft} cartError={cartError}
+      onDraftChange={setVoiceDraft} onSendDraft={sendVoiceDraft} reply={voiceReply} traces={trace} busy={busy}
       muteReplies={muteReplies} onMute={() => {
         studioMuted.current = !studioMuted.current;
         if (studioMuted.current) voice.stopSpeaking();
@@ -383,10 +435,6 @@ export function Workbench({
       }}
       onLanguage={setVoiceLanguage} onListen={listenInStudio} onClose={closeStudio}
       onKeyboard={() => { closeStudio(); showSection("ask"); requestAnimationFrame(() => composer.current?.focus()); }}
-      onApprove={() => {
-        setVoiceTranscript("Yes, place this order");
-        setVoiceReply(undefined);
-        message("Yes, place this order", voiceLanguage, true);
-      }} />
+      onApprove={approveCheckout} />
   </div>;
 }

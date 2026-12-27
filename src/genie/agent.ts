@@ -37,6 +37,7 @@ export class GenieTurn {
         return await this.changeQuantity(input.quantity, input.dish_id);
       }
       if (input.kind === "preview") return await this.preview();
+      if (input.kind === "approve") return await this.approve(input.approval);
       if (input.kind === "cancel") return await this.track(true, input.order_id);
 
       let intent = this.intents.read(input.text, Boolean(this.context.review));
@@ -79,6 +80,10 @@ export class GenieTurn {
       }
     } catch (error) {
       if (!(error instanceof CommerceError)) throw error;
+      if (input.kind !== "message" && input.kind !== "select") {
+        this.emit({ type: "action_error", message: this.explain(error, false) });
+        return { text: "" };
+      }
       return { text: this.explain(error) };
     }
   }
@@ -118,7 +123,8 @@ export class GenieTurn {
   private async approve(approval?: { confirmation_id: string; stage: Review["stage"] }): Promise<TurnReply> {
     const review = this.context.review;
     if (!review || !approval || approval.confirmation_id !== review.confirmation_id || approval.stage !== review.stage) {
-      return { text: this.line("Please review the current cart preview before confirming.", "Confirm करने से पहले current cart preview देखिए।") };
+      throw new CommerceError("APPROVAL_REQUIRED", this.line("Please review the current cart preview before confirming.",
+        "Confirm करने से पहले current cart preview देखिए।"), 409);
     }
     const result = await this.mcp.call("place_order", placementSchema, {
       confirmation_id: review.confirmation_id,
@@ -155,6 +161,7 @@ export class GenieTurn {
     const lines = dishId ? cart.items.filter((item) => item.dish_id === dishId)
       : query ? cart.items.filter((item) => normalize(item.name).includes(normalize(query))) : cart.items;
     if (lines.length !== 1) {
+      if (dishId) throw new CommerceError("CART_ITEM_NOT_FOUND", "That dish is no longer in your cart.", 404);
       return { text: this.line("Which item in the cart would you like to change?", "Cart में कौन-सी item बदलनी है?") };
     }
     const next = multiplier ? lines[0].quantity * quantity : quantity;
@@ -251,15 +258,18 @@ export class GenieTurn {
     return matches.length === 1 ? matches[0] : undefined;
   }
 
-  private explain(error: CommerceError) {
+  private explain(error: CommerceError, conversational = true) {
     switch (error.code) {
       case "BUDGET_EXCEEDED": {
         const total = Number(error.details?.total);
         const limit = Number(error.details?.budget);
+        if (!conversational) return this.line(`The total would be ${money(total)}. Your limit is ${money(limit)}.`,
+          `Total ${money(total)} होगा। आपकी limit ${money(limit)} है।`);
         return this.line(`That would total ${money(total)}, above your ${money(limit)} limit. Would you like to keep the current quantity?`,
           `यह total ${money(total)} होगा, आपकी ${money(limit)} limit से ज़्यादा। Current quantity रखें?`);
       }
       case "EMPTY_CART":
+        if (!conversational) return this.line("Your cart is empty.", "Cart खाली है।");
         return this.line("Your cart is empty. What would you like to order?", "Cart खाली है। आप क्या order करना चाहेंगे?");
       case "CONFIRMATION_EXPIRED":
       case "STALE_CONFIRMATION":
@@ -267,6 +277,7 @@ export class GenieTurn {
         return this.line("Please preview the current cart again to confirm it.", "Confirm करने के लिए cart का नया preview देखिए।");
       case "ALLERGEN_CONFLICT": {
         const tags = Array.isArray(error.details?.allergens) ? error.details.allergens.join(", ") : "your allergens";
+        if (!conversational) return this.line(`The dish is tagged with ${tags}.`, `इस dish में ${tags} tag है।`);
         return this.line(`The dish is tagged with ${tags}. Would you like me to look for another dish?`,
           `इस dish में ${tags} tag है। क्या कोई दूसरा option देखूँ?`);
       }

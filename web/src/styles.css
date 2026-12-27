@@ -168,10 +168,7 @@ input, .profile-form select {
   width: min(100%, 1480px); margin-inline: auto; display: flex; flex-direction: column;
   padding: clamp(14px, 2vw, 27px) clamp(15px, 2.2vw, 34px); min-height: 0;
 }
-.workspace-grid {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(305px, 352px); gap: clamp(13px, 1.8vw, 25px);
-  flex: 1; min-height: 0;
-}
+.workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-height: 0; }
 .mobile-tabs { display: none; }
 
 /* Conversation and discovery */
@@ -397,13 +394,11 @@ input, .profile-form select {
 .settings-dialog .profile-form h2 { font-size: 34px; }
 
 @media (max-width: 1110px) {
-  .workspace-grid { grid-template-columns: minmax(0, 1fr) 306px; }
   .starter-arrow { display: none; }
 }
 @media (max-width: 865px) {
   .entry { grid-template-columns: minmax(0, 1fr) minmax(320px, 1fr); gap: 8px; }
   .entry-copy h1 { font-size: clamp(51px, 7.8vw, 70px); }
-  .workspace-grid { grid-template-columns: minmax(0, 1fr) 274px; gap: 10px; }
   .order-panel { padding: 12px; }
   .starter-icon { width: 28px; height: 28px; }
   .starters button { padding: 7px 5px; gap: 4px; }
@@ -445,7 +440,6 @@ input, .profile-form select {
     padding: 5px 8px; border: 1px solid var(--line); font-size: 12px; min-height: 32px;
   }
   .mobile-tabs button[aria-pressed="true"] { background: #e4eddf; border-color: #cdd9c9; font-weight: 730; }
-  .tab-chat .cart-pane, .tab-cart .chat-shell { display: none; }
   .chat-header { min-height: 51px; padding: 7px 9px; }
   .assistant-mark { width: 29px; height: 29px; border-radius: 8px; }
   .assistant-mark svg { width: 16px; }

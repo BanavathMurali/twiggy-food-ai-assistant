@@ -12,12 +12,14 @@ const states = [
 ] as const;
 
 export function CartPane({
-  cart, order, review, disabled, onQuantity, onPreview, onApprove, onCancel,
+  view, cart, order, review, disabled, error, onQuantity, onPreview, onApprove, onCancel,
 }: {
+  view: "cart" | "orders";
   cart: Cart | null;
   order: Order | null;
   review: Review | null;
   disabled: boolean;
+  error: string;
   onQuantity: (id: string, quantity: number) => void;
   onPreview: () => void;
   onApprove: () => void;
@@ -25,7 +27,8 @@ export function CartPane({
 }) {
   const count = cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
   return <aside className="cart-pane" aria-label="Cart and order tracking">
-    <section className="order-panel" aria-label="Cart summary">
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {view === "cart" ? <section className="order-panel" aria-label="Cart summary">
       <div className="cart-topline">
         <div className="section-icon"><ShoppingBag size={18} /></div>
         <h2>Your cart</h2>
@@ -79,13 +82,11 @@ export function CartPane({
         <strong>Your cart is empty</strong>
         <p>Add a dish from Discover or ask Genie to help you choose.</p>
       </div>}
-    </section>
-
-    <section className="order-panel tracking" id="order-tracking" aria-label="Order tracking">
+    </section> : <section className="order-panel tracking" aria-label="Order tracking">
       <div className="cart-topline"><span className="section-icon"><Route size={18} /></span><h3>Order tracking</h3></div>
       {order ? <Tracking order={order} disabled={disabled} onCancel={onCancel} />
         : <p className="muted">After checkout, follow your order here from the kitchen to delivery.</p>}
-    </section>
+    </section>}
   </aside>;
 }
 

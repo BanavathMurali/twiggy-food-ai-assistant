@@ -71,7 +71,15 @@ try {
   if (screenshots) await page.screenshot({ path: join(screenshots, "genie-workspace.png") });
 
   const cart = page.getByRole("complementary", { name: "Cart and order tracking" });
+  const openCart = () => page.getByRole("button", { name: /View cart/ }).click();
+  const openOrders = () => page.getByRole("button", { name: "Orders", exact: true }).click();
+  const closeDrawer = () => page.getByRole("button", { name: "Close cart drawer" }).click();
   const search = page.getByRole("textbox", { name: "Search dishes or restaurants" });
+  await page.getByRole("button", { name: "Ready within 30 min" }).click();
+  await page.waitForFunction(() => {
+    const labels = [...document.querySelectorAll(".catalogue-time")];
+    return labels.length > 0 && labels.every((label) => Number(label.textContent.match(/\d+/)?.[0]) <= 30);
+  });
   await page.getByRole("button", { name: "Dosa", exact: true }).click();
   await page.getByRole("heading", { name: "Results for “dosa”" }).waitFor();
   await page.locator(".catalogue-card").first().getByRole("heading", { name: /dosa/i }).waitFor();
@@ -79,14 +87,19 @@ try {
   await page.getByRole("button", { name: "Search catalogue" }).click();
   const originalDish = page.locator('.catalogue-card[data-dish-id="D2421"]');
   await originalDish.getByRole("button", { name: /Add Chole Bhature/ }).click();
+  await openCart();
   await cart.getByRole("button", { name: /Place order/ }).waitFor();
   await cart.getByText("22 min estimated", { exact: true }).waitFor();
   await cart.getByRole("button", { name: /Decrease Chole Bhature.*quantity/ }).click();
   await cart.getByText("Your cart is empty", { exact: true }).waitFor();
+  const checkoutState = await (await page.request.get(new URL("/api/genie/state", appURL).href)).json();
+  assert.deepEqual(checkoutState.messages, [], "Add and quantity buttons must leave chat empty.");
+  await closeDrawer();
   console.log("Discover searched the MCP catalogue, added a real dish and updated the live cart.");
   await page.getByRole("button", { name: "Ask Genie", exact: true }).click();
 
   const input = page.getByRole("textbox", { name: "Message Genie" });
+  assert.equal(await input.inputValue(), "Chole Bhature (Special)");
   const beforeDictation = await page.locator(".user-message").count();
   await page.evaluate(() => { window.genieSpeechTest.next = "₹300 ke andar spicy veg, peanuts nahi"; });
   await page.getByRole("button", { name: "Dictate", exact: true }).click();
@@ -95,9 +108,14 @@ try {
   console.log("Dictation filled an editable draft without sending it.");
 
   const studio = page.getByRole("dialog", { name: "Talk to Genie" });
-  async function speak(text) {
-    await page.evaluate((request) => { window.genieSpeechTest.next = request; }, text);
+  async function speak(text, recognized = text) {
+    await page.evaluate((request) => { window.genieSpeechTest.next = request; }, recognized);
     await studio.getByRole("button", { name: "Start speaking" }).click();
+    const transcript = studio.getByRole("textbox", { name: "Review what Genie heard" });
+    await transcript.waitFor();
+    assert.equal(await transcript.inputValue(), recognized);
+    if (recognized !== text) await transcript.fill(text);
+    await studio.getByRole("button", { name: "Send transcript" }).click();
     await studio.getByText(text, { exact: true }).waitFor();
   }
   await page.getByRole("button", { name: "Voice chat", exact: true }).click();
@@ -117,15 +135,18 @@ try {
   await input.fill("make it two");
   await input.press("Enter");
   await page.getByText(/That would total ₹572, above your ₹300 limit/).waitFor();
+  await openCart();
   await cart.getByRole("button", { name: "Preview order" }).click();
   await cart.getByRole("button", { name: /Place order/ }).waitFor();
+  await closeDrawer();
   await page.getByRole("button", { name: "Voice chat", exact: true }).click();
   await speak("हाँ ऑर्डर कर दो");
   await studio.locator(".studio-receipt").waitFor();
   await studio.getByRole("button", { name: "Close voice conversation" }).click();
-  await cart.getByText("Simulated", { exact: true }).waitFor();
-  await cart.getByRole("heading", { name: "Your cart" }).waitFor();
+  await openCart();
   await cart.getByText("Your cart is empty", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Tracking", exact: true }).click();
+  await cart.getByText("Simulated", { exact: true }).waitFor();
   console.log("Budget-breaking edit rejected. A separate spoken approval placed the saved receipt.");
 
   if (process.argv.includes("--watch")) {
@@ -134,22 +155,25 @@ try {
   }
   const receipt = await cart.locator(".receipt-info strong").textContent();
   await page.reload();
+  await openOrders();
   await cart.getByText(receipt, { exact: true }).waitFor();
+  await closeDrawer();
   await page.getByLabel("Account menu").click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await page.getByRole("heading", { name: "Welcome back" }).waitFor();
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await cart.getByText(receipt, { exact: true }).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("heading", { name: "Recommended in Bengaluru" }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
   if (screenshots) await page.screenshot({ path: join(screenshots, "genie-mobile-discover.png") });
-  await page.locator(".mobile-tabs").getByRole("button", { name: "Cart", exact: true }).click();
+  await openOrders();
   await cart.getByText(receipt, { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
   if (screenshots) await page.screenshot({ path: join(screenshots, "genie-mobile.png") });
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "Orders" }).waitFor({ state: "hidden" });
   assert.deepEqual(pageErrors, []);
   console.log("Receipt persisted across reload and sign-in. The mobile cart view fit the viewport.");
 
@@ -178,7 +202,8 @@ try {
   await speak("Just list restaurants near me");
   await studio.getByText(/Closest open restaurants to your saved delivery pin/).waitFor();
   await studio.getByText(/1\. Dosa Junction 97 · 0.00 km/).waitFor();
-  await speak("Order a dosa for me under four hundred, ETA less than forty minutes");
+  await speak("Order a dosa for me under four hundred, ETA less than forty minutes",
+    "Order a dosa for me under four hundred, ETA less than fourteen minutes");
   await studio.getByRole("button", { name: /Place order/ }).waitFor();
   await studio.getByText(/Shall I place this simulated order\?/).waitFor();
   const dosaState = await (await page.request.get(new URL("/api/genie/state", appURL).href)).json();
@@ -198,9 +223,9 @@ try {
     data: { city: "Pune", diet: "veg", allergens: [], budget: 2500, address: "" },
   });
   assert.equal(profileResponse.status(), 200);
-  async function turn(text, approval) {
+  async function turn(text, approval, checkout = false) {
     const response = await page.request.post(new URL("/api/genie/chat", appURL).href, {
-      data: { kind: "message", language: "english", text, approval },
+      data: checkout ? { kind: "approve", approval } : { kind: "message", language: "english", text, approval },
     });
     assert.equal(response.status(), 200);
     return (await response.text()).trim().split("\n").map((line) => JSON.parse(line));
@@ -211,13 +236,16 @@ try {
   const withoutReview = await turn("Yes, place this order");
   assert.equal(withoutReview.some((event) => event.type === "order"), false);
   const approval = { confirmation_id: preview.confirmation_id, stage: "preview" };
-  const firstApproval = await turn("Yes, place this order", approval);
+  const firstApproval = await turn(undefined, approval, true);
   assert.equal(firstApproval.some((event) => event.type === "order"), false);
   assert.ok(firstApproval.some((event) => event.review?.stage === "reconfirm"));
-  const repeatedFirst = await turn("Yes, place this order", approval);
+  const repeatedFirst = await turn(undefined, approval, true);
   assert.equal(repeatedFirst.some((event) => event.type === "order"), false);
-  const secondApproval = await turn("Yes, place this order", { ...approval, stage: "reconfirm" });
+  assert.ok(repeatedFirst.some((event) => event.type === "action_error"));
+  const secondApproval = await turn(undefined, { ...approval, stage: "reconfirm" }, true);
   assert.equal(secondApproval.find((event) => event.type === "order")?.order?.cart.total, 2280);
+  const messages = (events) => events.find((event) => event.type === "complete").messages;
+  assert.deepEqual(messages(secondApproval), messages(withoutReview), "Checkout approvals must leave chat history unchanged.");
   console.log("Genie rejected approval without a visible preview and required two distinct approvals at ₹2,280.");
 } finally {
   await browser.close();
