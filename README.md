@@ -42,6 +42,8 @@ For the interactive Inspector, select **Streamable HTTP** and set the URL to the
 
 ## Use the Genie website
 
+Chat messages and recent dish choices expire after 10 minutes without a chat turn. The cart, profile, and order receipts persist. Checkout confirmations retain their separate five-minute expiry.
+
 Open [Genie](http://127.0.0.1:4100), create a local account, and save your city, diet, allergens, and optional address and budget. Discover recommends dishes from the selected city’s supplied catalogue and offers filters such as Ready within 30 min and Within your budget. Use **Ask Genie** beside search to take your draft into chat, or **View cart** to open checkout from either screen. The drawer switches to tracking when checkout completes. Sign in with the same account to recover the conversation, cart, and latest receipt.
 
 For a demo, set Bengaluru, Vegetarian, a ₹300 budget, and the peanut exclusion. Ask for `Chole Bhature (Special) from Dosa Junction 97, under ₹300, no peanuts, within 30 minutes.` The catalogue price is ₹286, with a 22-minute city-based estimate. Ask to make it two to see the budget check, then preview the one-item cart and approve it. Tracking runs on the accelerated simulator clock.
@@ -83,6 +85,8 @@ On Render, use the **web service → Environment → Add Environment Variable** 
 Local sessions use an auth secret generated in the ignored `.local` directory. Set `BETTER_AUTH_URL` and a strong `BETTER_AUTH_SECRET` when running Genie on a non-local host.
 
 ### Delivery location and ETA
+
+The demo accepts pins within 50 km of the selected city’s catalogue reference point. If an older saved pin falls outside that area, Genie shows a city-based estimate until you correct the pin.
 
 Save your flat number, street and PIN code as delivery instructions. The supplied dataset includes restaurant coordinates and city names. Turning a customer address into a point requires a separate address-lookup service. For this dataset-only build, select **Use my current location** while at the address, or enter both coordinates for a different address. Genie uses the saved pin or the catalogue’s city reference point for the ETA. The simulation adds straight-line travel at 20 km/h to preparation time.
 

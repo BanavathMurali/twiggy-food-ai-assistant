@@ -13,9 +13,13 @@ export type ThreadContext = {
   choices?: DishChoice[];
   choice_constraints?: Constraints;
 };
-type Thread = { messages: Message[]; context: ThreadContext };
+type Thread = { messages: Message[]; context: ThreadContext; chat_expires_at: Date | null };
 
-const threadFields = "messages, context";
+const threadFields = `
+  CASE WHEN chat_expires_at > now() THEN messages ELSE '[]'::jsonb END AS messages,
+  CASE WHEN chat_expires_at > now() THEN context
+    ELSE context - 'choices' - 'choice_constraints' END AS context,
+  chat_expires_at`;
 const profileFields = "id, city, diet, allergens, budget, address, delivery_point";
 
 export class GenieStore {
@@ -66,7 +70,7 @@ export class GenieStore {
     const { rows } = await this.pool.query<Thread>(
       `SELECT ${threadFields} FROM genie_threads WHERE user_id = $1`, [userId],
     );
-    return rows[0] ?? { messages: [], context: {} };
+    return rows[0] ?? { messages: [], context: {}, chat_expires_at: null };
   }
 
   async latestOrder(userId: string) {
@@ -87,13 +91,24 @@ export class GenieStore {
     return { ...rows[0], turnId };
   }
 
-  async finishTurn(userId: string, turnId: string, messages: Message[], context: ThreadContext) {
-    await this.pool.query(
+  async finishTurn(userId: string, turnId: string, messages: Message[], context: ThreadContext, conversational: boolean) {
+    const { rows } = await this.pool.query<{ chat_expires_at: Date | null }>(
       `UPDATE genie_threads SET messages = $3::jsonb, context = $4,
+             chat_expires_at = CASE WHEN $5 THEN now() + interval '10 minutes' ELSE chat_expires_at END,
              turn_id = NULL, turn_expires_at = NULL
-       WHERE user_id = $1 AND turn_id = $2`,
-      [userId, turnId, JSON.stringify(messages), context],
+       WHERE user_id = $1 AND turn_id = $2 RETURNING chat_expires_at`,
+      [userId, turnId, JSON.stringify(messages), context, conversational],
     );
+    return rows[0]?.chat_expires_at?.toISOString() ?? null;
+  }
+
+  async pruneExpiredChats() {
+    await this.pool.query(`
+      UPDATE genie_threads SET messages = '[]'::jsonb, context = context - 'choices' - 'choice_constraints',
+        chat_expires_at = NULL
+      WHERE (chat_expires_at IS NULL OR chat_expires_at <= now())
+        AND (turn_expires_at IS NULL OR turn_expires_at <= now())
+        AND (messages <> '[]'::jsonb OR context ? 'choices')`);
   }
 
   async releaseTurn(userId: string, turnId: string) {

@@ -59,8 +59,13 @@ try {
     baseURL, trustedOrigins, secret: config.BETTER_AUTH_SECRET ?? await localAuthSecret(),
   });
   await initializeAuth(auth);
+  const store = new GenieStore(pool);
+  await store.pruneExpiredChats();
+  const cleanup = setInterval(() => {
+    void store.pruneExpiredChats().catch(() => console.error("Could not prune expired Genie chats."));
+  }, 60_000).unref();
   const routes = createGenieRouter({
-    auth, commerce, trustedOrigins, store: new GenieStore(pool),
+    auth, commerce, trustedOrigins, store,
     intents: createIntentReader(catalogue.restaurants, catalogue.dishes),
     voiceKey: config.OPENAI_API_KEY,
     geminiVoiceKey: config.GEMINI_API_KEY,
@@ -86,7 +91,10 @@ try {
   console.log(`Twiggy MCP available at ${new URL("/mcp", baseURL)}`);
   console.log(`Seeded ${catalogue.restaurants.length} restaurants and ${catalogue.dishes.length} dishes.`);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.once(signal, () => server.close(() => void pool.end()));
+    process.once(signal, () => {
+      clearInterval(cleanup);
+      server.close(() => void pool.end());
+    });
   }
 } catch (error) {
   console.error("Twiggy startup failed", error instanceof Error ? error.message : error);

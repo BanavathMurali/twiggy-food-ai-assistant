@@ -1,3 +1,5 @@
+import { CommerceError } from "../errors.js";
+
 const sampleRate = 24_000;
 
 export async function speakEasyVoice(key: string, text: string, signal: AbortSignal) {
@@ -47,6 +49,8 @@ export async function transcribeWithGemini(key: string, audio: Buffer, type: str
     }),
     signal: AbortSignal.timeout(20_000),
   });
+  if (response.status === 429) throw new CommerceError("GEMINI_RATE_LIMIT",
+    "Gemini’s project is rate-limited. Wait and retry, or type your request.", 429);
   if (!response.ok) throw new Error("Gemini transcription request failed.");
   const data = await response.json();
   const content = data.candidates?.[0]?.content?.parts?.find((part: { text?: string; thought?: boolean }) => part.text && !part.thought)?.text;

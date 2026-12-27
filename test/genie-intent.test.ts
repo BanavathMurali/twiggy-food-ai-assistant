@@ -26,6 +26,8 @@ test("carries additional allergy exclusions through a quantity edit", () => {
 });
 
 test("recognizes explicit approval and treats edits and unknown allergies distinctly", () => {
+  assert.equal(reader.read("Yes, you can place the order.", true).kind, "approve");
+  assert.equal(reader.read("Hello", true).kind, "greeting");
   assert.equal(reader.read("हाँ, ऑर्डर कर दो", true).kind, "approve");
   assert.equal(reader.read("yes but make it two", true).kind, "quantity");
   assert.equal(reader.read("I want a dosa and I am allergic to sesame", true).kind, "unsupported_allergen");

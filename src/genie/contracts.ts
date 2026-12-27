@@ -84,6 +84,7 @@ export type GenieSnapshot = {
   cloud_voice?: boolean;
   gemini_transcription?: boolean;
   live_voice?: boolean;
+  chat_expires_at?: string | null;
   easy_voice?: boolean;
   user: { name: string; email: string };
   profile: WebProfile | null;
@@ -99,5 +100,5 @@ export type GenieEvent =
   | { type: "review"; review: Review | null }
   | { type: "action_error"; message: string }
   | { type: "delta"; text: string }
-  | { type: "complete"; messages: Message[] }
+  | { type: "complete"; messages: Message[]; chat_expires_at?: string | null }
   | { type: "error"; message: string };

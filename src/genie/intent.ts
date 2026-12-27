@@ -19,7 +19,7 @@ type SearchIntent = {
 };
 type Intent = SearchIntent
   | { kind: "quantity"; quantity: number; query?: string; constraints: Constraints; multiplier?: boolean }
-  | { kind: "approve" | "decline" | "preview" | "view" | "track" | "cancel" | "clarify" | "unsupported_diet" | "unsupported_allergen" };
+  | { kind: "approve" | "decline" | "preview" | "view" | "track" | "cancel" | "clarify" | "greeting" | "unsupported_diet" | "unsupported_allergen" };
 
 const hindiAliases: Record<string, string> = {
   "बेंगलुरु": "bengaluru", "बैंगलोर": "bengaluru", "मुंबई": "mumbai", "दिल्ली": "delhi",
@@ -48,7 +48,7 @@ function transliterate(text: string) {
 }
 
 export function normalize(text: string) {
-  return transliterate(text).replace(/[^a-z\d₹]+/g, " ").trim().replace(/\s+/g, " ");
+  return transliterate(text).replace(/[^a-z\d₹]+/g, " ").trim().replace(/\s+/g, " ").replace(/\bsambhar\b/g, "sambar");
 }
 
 export function inferLanguage(text: string, preferred: Language): Language {
@@ -176,6 +176,10 @@ export function createIntentReader(restaurants: Restaurant[], dishes: Dish[]) {
 
   function read(text: string, hasReview: boolean): Intent {
     const normalized = normalize(text);
+    if (/^(?:hello|hi|hey|hello genie|hi genie|namaste|how are you)$/.test(normalized)) return { kind: "greeting" };
+    if (/^yes (?:you can |please )?place (?:(?:this|the|my) )?order(?: please)?$/.test(normalized)) {
+      return { kind: "approve" };
+    }
     if (/^(?:yes(?: please)?|yes confirm|yes place (?:(?:this|the|my) )?order|confirm(?: my| this| the)? order|confirmed|haan(?: ji)?(?: please)?|ji haan|haan (?:order|place)(?: kar)? (?:do|karo)|theek hai order kar do)$/.test(normalized)) {
       return { kind: "approve" };
     }

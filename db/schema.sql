@@ -92,3 +92,6 @@ CREATE TABLE IF NOT EXISTS genie_threads (
     turn_id uuid,
     turn_expires_at timestamptz
 );
+ALTER TABLE genie_threads ADD COLUMN IF NOT EXISTS chat_expires_at timestamptz;
+UPDATE genie_threads SET chat_expires_at = now() + interval '10 minutes'
+WHERE chat_expires_at IS NULL AND messages <> '[]'::jsonb;

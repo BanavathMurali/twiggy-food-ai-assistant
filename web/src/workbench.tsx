@@ -91,6 +91,15 @@ export function Workbench({
 
   useEffect(() => () => activeTurn.current?.abort(), []);
   useEffect(() => {
+    if (busy || !session.chat_expires_at) return;
+    const timer = window.setTimeout(() => {
+      setSession((current) => ({ ...current, messages: [], chat_expires_at: null }));
+      setVoiceTranscript("");
+      setVoiceReply(undefined);
+    }, Math.max(0, Date.parse(session.chat_expires_at) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [busy, session.chat_expires_at]);
+  useEffect(() => {
     void voice.checkPack(voiceLanguage);
   }, [voiceLanguage, voice.checkPack]);
   useEffect(() => {
@@ -161,7 +170,7 @@ export function Workbench({
             setCartError(event.message);
             break;
           case "complete":
-            setSession((prev) => ({ ...prev, messages: event.messages }));
+            setSession((prev) => ({ ...prev, messages: event.messages, chat_expires_at: event.chat_expires_at }));
             setPartial("");
             if (conversational) spoken = event.messages.at(-1);
             break;
